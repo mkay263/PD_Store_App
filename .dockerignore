@@ -1,0 +1,14 @@
+*
+!index.html
+!package.json
+!package-lock.json
+!tsconfig.json
+!server/
+!server/**
+!src/
+!src/**
+!shared/
+!shared/**
+server/*.test.ts
+server/*.test.mjs
+server/sample.ts

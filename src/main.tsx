@@ -1,0 +1,281 @@
+import React, { useState, useEffect } from 'react'
+import { createRoot } from 'react-dom/client'
+import {
+  Eye,
+  EyeOff,
+  ArrowRight,
+  ArrowLeft,
+  Moon,
+  Sun,
+  UserRound,
+  LockKeyhole,
+  Smartphone,
+  Store,
+  ShieldCheck,
+  ShoppingBag,
+  Wrench,
+  ChartNoAxesCombined,
+} from 'lucide-react'
+import './style.css'
+import { Workspace } from './Workspace'
+import { departments, type Snapshot } from '../shared/model'
+import { api, Toast, upload, Password } from './ui'
+import illustration from './store.webp'
+export function Brand() {
+  return (
+    <div className="brand">
+      <i>
+        <Smartphone size={29} strokeWidth={2.4} />
+      </i>
+      PD Store
+    </div>
+  )
+}
+export function Theme() {
+  const [dark, setDark] = useState(localStorage.theme === 'dark')
+  useEffect(() => {
+    document.documentElement.classList.toggle('dark', dark)
+    localStorage.theme = dark ? 'dark' : 'light'
+  }, [dark])
+  return (
+    <button
+      className="theme icon"
+      title={dark ? 'Chế độ sáng' : 'Chế độ tối'}
+      onClick={() => setDark(!dark)}
+    >
+      {dark ? <Sun /> : <Moon />}
+    </button>
+  )
+}
+function Login({ refresh }: { refresh: () => Promise<void> }) {
+  const [mode, set] = useState('login')
+  const [busy, wait] = useState(false)
+  const [error, warn] = useState('')
+  const login = mode === 'login',
+    register = mode === 'register'
+  function change(m: string) {
+    set(m)
+    warn('')
+  }
+  async function submit(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault()
+    const values: Record<string, FormDataEntryValue | undefined> = Object.fromEntries(
+      new FormData(e.currentTarget),
+    )
+    wait(true)
+    warn('')
+    try {
+      if (register) {
+        if (values.password !== values.confirm) throw Error('Mật khẩu xác nhận không khớp.')
+        delete values.confirm
+        values.avatar = await upload(values.avatar ?? null)
+      }
+      await api(mode, login ? { ...values, remember: values.remember === 'on' } : values)
+      if (login) await refresh()
+      else {
+        change('login')
+        Toast(
+          register
+            ? 'Đã đăng ký. Vui lòng chờ quản trị viên phê duyệt.'
+            : 'Nếu tài khoản hợp lệ, yêu cầu đã được gửi đến quản trị viên.',
+        )
+      }
+    } catch (e: any) {
+      warn(e.message)
+    } finally {
+      wait(false)
+    }
+  }
+  return (
+    <div className="auth">
+      <section className="hero">
+        <Brand />
+        <img src={illustration} alt="" />
+        <div className="caption">
+          <h2>Quản lý cửa hàng điện thoại</h2>
+          <div>
+            <span>
+              <ShoppingBag />
+              Bán hàng
+            </span>
+            <b />
+            <span>
+              <Store />
+              Thu mua
+            </span>
+            <b />
+            <span>
+              <Wrench />
+              Sửa chữa
+            </span>
+          </div>
+        </div>
+      </section>
+      <section className="access">
+        <div className="authHead">
+          <Brand />
+          <Theme />
+        </div>
+        <form key={mode} onSubmit={submit}>
+          {!login && (
+            <button type="button" className="link back" onClick={() => change('login')}>
+              <ArrowLeft />
+              Quay lại đăng nhập
+            </button>
+          )}
+          <h1>{login ? 'Đăng nhập' : register ? 'Đăng ký tài khoản' : 'Quên mật khẩu?'}</h1>
+          <p>
+            {login
+              ? 'Chào mừng bạn trở lại PD Store!'
+              : register
+                ? 'Tài khoản cần được quản trị viên phê duyệt.'
+                : 'Nhập tài khoản để yêu cầu quản trị viên cấp lại mật khẩu.'}
+          </p>
+          {register ? (
+            <>
+              <label>
+                Họ và tên
+                <input required name="name" autoComplete="name" />
+              </label>
+              <label>
+                Số điện thoại
+                <input required name="phone" type="tel" pattern="0[0-9]{9}" />
+              </label>
+              <label>
+                Bộ phận
+                <select name="dept">
+                  {departments.map((d) => (
+                    <option key={d}>{d}</option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Ảnh đại diện (tùy chọn)
+                <input name="avatar" type="file" accept="image/*" />
+              </label>
+            </>
+          ) : null}
+          <label>
+            {register ? 'Tên đăng nhập' : 'Tên đăng nhập hoặc số điện thoại'}
+            <div className="input">
+              <UserRound />
+              <input
+                required
+                name={register ? 'username' : 'login'}
+                placeholder={register ? 'Ví dụ: minh.nguyen' : 'Nhập tên đăng nhập hoặc số điện thoại'}
+                autoComplete="username"
+                pattern={register ? '[A-Za-z][a-zA-Z0-9_.\\-]{2,39}' : undefined}
+              />
+            </div>
+          </label>
+          {mode !== 'forgot' && <Password fresh={register} />}
+          {register && <Password fresh confirm />}
+          {login && (
+            <div className="row between remember">
+              <label>
+                <input type="checkbox" name="remember" />
+                Ghi nhớ đăng nhập
+              </label>
+              <button type="button" className="link" onClick={() => change('forgot')}>
+                Quên mật khẩu?
+              </button>
+            </div>
+          )}
+          {error && <p role="alert">{error}</p>}
+          <button className="primary wide" disabled={busy}>
+            {busy ? 'Đang xử lý…' : login ? 'Đăng nhập' : register ? 'Gửi đăng ký' : 'Gửi yêu cầu'}
+            <ArrowRight />
+          </button>
+          {login && (
+            <div className="signup">
+              Chưa có tài khoản?{' '}
+              <button type="button" className="link" onClick={() => change('register')}>
+                Đăng ký ngay
+              </button>
+            </div>
+          )}
+        </form>
+        <footer>
+          <ShieldCheck />
+          Hệ thống quản lý nội bộ PD Store
+        </footer>
+      </section>
+    </div>
+  )
+}
+function App() {
+  const [data, set] = useState<Snapshot | null>()
+  const [message, notify] = useState('')
+  const [offline, failed] = useState(false)
+  const revision = React.useRef('')
+  const sequence = React.useRef(0)
+  async function refresh(quick = false) {
+    const current = ++sequence.current
+    try {
+      const d = await api('state' + (quick ? '?rev=' + revision.current : ''))
+      if (current !== sequence.current) return
+      failed(false)
+      revision.current = d.revision
+      if (d.me) set(d)
+    } catch (e: any) {
+      if (e.status === 401) {
+        set(null)
+        revision.current = ''
+      } else failed(true)
+    }
+  }
+  useEffect(() => {
+    const toast = (e: Event) => notify((e as CustomEvent).detail)
+    window.addEventListener('notice', toast)
+    void refresh()
+    const timer = setInterval(() => {
+      if (document.visibilityState === 'visible' && revision.current) void refresh(true)
+    }, 30000)
+    const focus = () => void refresh(true)
+    window.addEventListener('focus', focus)
+    return () => {
+      clearInterval(timer)
+      window.removeEventListener('focus', focus)
+      window.removeEventListener('notice', toast)
+    }
+  }, [])
+  useEffect(() => {
+    if (!data?.me.id) return
+    const events = new EventSource('/api/events')
+    events.onmessage = (e) => {
+      if (e.data !== revision.current) void refresh(true)
+    }
+    events.onerror = () => void refresh(true)
+    return () => events.close()
+  }, [data?.me.id])
+  useEffect(() => {
+    if (message) {
+      const timer = setTimeout(() => notify(''), 4500)
+      return () => clearTimeout(timer)
+    }
+  }, [message])
+  return (
+    <>
+      {offline && (
+        <button className="offline" onClick={() => refresh()}>
+          Mất kết nối · Thử lại
+        </button>
+      )}
+      {data ? (
+        <Workspace key={data.me.id} {...data} reload={refresh} />
+      ) : data === null ? (
+        <Login refresh={refresh} />
+      ) : (
+        <div className="loading">
+          <Brand />
+        </div>
+      )}
+      {message && (
+        <div role="status" className="toast" onClick={() => notify('')}>
+          {message}
+        </div>
+      )}
+    </>
+  )
+}
+createRoot(document.getElementById('root')!).render(<App />)

@@ -1,0 +1,355 @@
+import express, { type Response } from 'express'
+import helmet from 'helmet'
+import { rateLimit } from 'express-rate-limit'
+import { randomBytes, randomUUID } from 'node:crypto'
+import { z } from 'zod'
+import { addUser, check, hash, password, tokenKey, verify, type DB, type Query } from './db.ts'
+import {
+  adjust,
+  correction,
+  event,
+  id,
+  member,
+  publicProfile,
+  punch,
+  saveRecord,
+  shift,
+  snapshot,
+} from './work.ts'
+import { code, kinds, departments, states, type Profile } from '../shared/model.ts'
+const bool = z.boolean()
+async function act(q: Query, me: Profile, path: string, b: any) {
+  const admin = me.role === 'admin'
+  const uid = me.id
+  if (path === 'password') {
+    const [old] = await q('select password from profiles where id=$1', [uid])
+    check(await verify(password.parse(b.current), old.password), 'Mật khẩu hiện tại chưa đúng.')
+    const next = password.parse(b.password)
+    check(next !== b.current, 'Hãy chọn mật khẩu mới.')
+    await q('update profiles set password=$1,forced=false where id=$2', [await hash(next), uid])
+    await q('delete from sessions where owner=$1 and token<>$2', [uid, b.token])
+    return event(q, uid, 'Đổi mật khẩu', 'account')
+  }
+  check(!me.forced, 'Cần đổi mật khẩu.')
+  if (path === 'record') return saveRecord(q, me, b)
+  if (path === 'punch') return punch(q, me, bool.parse(b.finish))
+  if (path === 'read') {
+    await q('update notifications set seen=true where recipient=$1 and ($2::int is null or id=$2)', [
+      uid,
+      id.optional().parse(b.id),
+    ])
+    return
+  }
+  if (path === 'request') {
+    const attendance = b.kind === 'attendance'
+    const data = attendance
+      ? correction.parse(b.data)
+      : { note: z.string().trim().min(1).max(500).parse(b.data.note) }
+    let target = 'attendance/' + ('day' in data ? data.day : '')
+    if (!attendance) {
+      const kind = z.enum(kinds).parse(b.kind)
+      const [row] = await q(`select * from ${kind} where id=$1 and confirmed and not deleted`, [
+        id.parse(b.id),
+      ])
+      check(row && (row.owner === uid || (kind === 'repair_orders' && row.data.tech === uid && me.tech)))
+      target = kind + '/' + row.id
+    }
+    await member(q, uid)
+    await q('insert into requests(owner,kind,target,data) values($1,$2,$3,$4)', [
+      uid,
+      attendance ? 'attendance' : 'edit',
+      target,
+      data,
+    ])
+    await q('reset role')
+    return event(
+      q,
+      uid,
+      attendance ? 'Yêu cầu điều chỉnh chấm công' : 'Yêu cầu sửa ' + target,
+      'requests',
+    )
+  }
+  check(admin)
+  if (path === 'employee') {
+    const p = await addUser(q, b, 1)
+    await q('update profiles set forced=true where id=$1', [p.id])
+    return event(q, uid, 'Thêm nhân viên ' + p.name, 'staff/' + p.id)
+  }
+  if (path === 'profile') {
+    const p = z
+      .object({
+        id,
+        name: z.string().trim().min(2).max(80),
+        dept: z.enum(departments),
+        state: z.number().int().min(0).max(2),
+        tech: bool,
+        shift: id,
+      })
+      .strict()
+      .parse(b)
+    const [row] = await q(
+      "update profiles set name=$1,dept=$2,state=$3,tech=$4,shift=$5 where id=$6 and role='employee' and not deleted returning id",
+      [p.name, p.dept, p.state, p.tech && p.dept === 'Kỹ thuật', p.shift, p.id],
+    )
+    check(row)
+    if (p.state !== 1) await q('delete from sessions where owner=$1', [p.id])
+    return event(q, uid, p.name + ' · ' + states[p.state] + ' · ' + p.dept, 'staff/' + p.id, p.id)
+  }
+  if (path === 'reset') {
+    const [p] = await q(
+      "update profiles set password=$1,forced=true where id=$2 and role='employee' and not deleted returning name",
+      [await hash(password.parse(b.password)), id.parse(b.id)],
+    )
+    check(p)
+    await q('delete from sessions where owner=$1', [b.id])
+    await q(
+      "update requests set state='Đã duyệt' where kind='password' and owner=$1 and state='Chờ duyệt'",
+      [b.id],
+    )
+    return event(q, uid, 'Cấp mật khẩu tạm cho ' + p.name, 'account', b.id)
+  }
+  if (path === 'shift') {
+    const s = shift.parse(b)
+    if (b.id)
+      await q('update work_shifts set name=$1,start=$2,finish=$3 where id=$4', [
+        s.name,
+        s.start,
+        s.finish,
+        id.parse(b.id),
+      ])
+    else
+      await q('insert into work_shifts(name,start,finish) values($1,$2,$3)', [s.name, s.start, s.finish])
+    return event(q, uid, 'Thiết lập ca ' + s.name, 'settings')
+  }
+  if (path === 'adjust') {
+    const target = await adjust(q, id.parse(b.owner), b.data)
+    return event(q, uid, 'Cập nhật chấm công', target, b.owner)
+  }
+  if (path === 'review') {
+    const state = bool.parse(b.approve) ? 'Đã duyệt' : 'Từ chối'
+    const [r] = await q("update requests set state=$1 where id=$2 and state='Chờ duyệt' returning *", [
+      state,
+      id.parse(b.id),
+    ])
+    check(r, 'Yêu cầu đã được xử lý.')
+    let target = r.target
+    if (b.approve) {
+      check(r.kind !== 'password', 'Hãy cấp mật khẩu tạm.')
+      if (r.kind === 'attendance') target = await adjust(q, r.owner, r.data)
+      else {
+        const [kind, ref] = target.split('/')
+        z.enum(kinds).parse(kind)
+        check(
+          (
+            await q(
+              `update ${kind} set confirmed=false,version=version+1 where id=$1 and not deleted returning id`,
+              [ref],
+            )
+          ).length,
+          'Bản ghi đã bị xóa.',
+        )
+      }
+    }
+    return event(q, uid, state + ' yêu cầu #' + r.id, target, r.owner)
+  }
+  if (path === 'archive' || path === 'confirm') {
+    const kind = z.enum([...kinds, 'attendance', 'profiles']).parse(b.kind)
+    const ref = id.parse(b.id)
+    const active = bool.parse(b.value)
+    const confirmation = path === 'confirm'
+    check(!confirmation || kinds.includes(kind as any))
+    if (kind === 'profiles' && active)
+      check(
+        !(
+          await q(
+            "select id from repair_orders where not deleted and data->>'tech'=$1 and data->>'status' not in ('Đã trả khách','Không sửa được','Khách hủy sửa chữa')",
+            [String(ref)],
+          )
+        ).length,
+        'Hãy phân công lại các phiếu sửa trước khi xóa.',
+      )
+    const [row] = await q(
+      `update ${kind} set ${confirmation ? 'confirmed' : 'deleted'}=$1${kinds.includes(kind as any) ? ',version=version+1' : ''} where id=$2 ${kind === 'profiles' ? "and role='employee'" : ''} returning *`,
+      [active, ref],
+    )
+    check(row)
+    if (kind === 'profiles') await q('delete from sessions where owner=$1', [ref])
+    const label = confirmation ? (active ? 'Xác nhận' : 'Mở khóa') : active ? 'Xóa' : 'Khôi phục'
+    return event(
+      q,
+      uid,
+      label +
+        ' ' +
+        (kinds.includes(kind as any) ? code(kind as any, ref) : row.name || 'chấm công #' + ref),
+      (kind === 'profiles' ? 'staff' : kind) + '/' + ref,
+      row.owner || ref,
+    )
+  }
+  check(false, 'Thao tác không hợp lệ.')
+}
+export function appFor(db: DB, production = false) {
+  const app = express()
+  app.use(
+    helmet({
+      contentSecurityPolicy: production ? { directives: { 'upgrade-insecure-requests': null } } : false,
+      strictTransportSecurity: production,
+    }),
+  )
+  app.use('/api', (req, res, next) => {
+    res.set('Cache-Control', 'no-store')
+    if (
+      req.method === 'POST' &&
+      (!req.is('application/json') ||
+        (req.headers.origin &&
+          req.headers.origin !== (process.env.APP_ORIGIN || req.protocol + '://' + req.headers.host)))
+    )
+      return res.sendStatus(403)
+    next()
+  })
+  app.use(
+    ['/api/login', '/api/register', '/api/forgot'],
+    rateLimit({ windowMs: 600000, limit: 30, message: { error: 'Vui lòng thử lại sau 10 phút.' } }),
+  )
+  app.use(express.json({ limit: '5mb' }))
+  let revision = randomUUID()
+  const streams = new Set<Response>()
+  function publish() {
+    revision = randomUUID()
+    for (const stream of streams) stream.write('data: ' + revision + '\n\n')
+  }
+  function subscribe(res: Response) {
+    res.set({ 'Content-Type': 'text/event-stream', 'X-Accel-Buffering': 'no' })
+    streams.add(res)
+    res.write('data: ' + revision + '\n\n')
+    const timer = setInterval(() => res.write(': keepalive\n\n'), 20000)
+    res.on('close', () => {
+      clearInterval(timer)
+      streams.delete(res)
+    })
+  }
+  app.all('/api/:action', async (req, res) => {
+    const path = req.params.action
+    const input = req.body ?? {}
+    const key = tokenKey(req.headers.cookie?.match(/(?:^|; *)pd_session=([a-f0-9]+)/)?.[1] || '')
+    try {
+      const result = await db.transaction(async (q) => {
+        check(
+          req.method === (['state', 'events', 'photo'].includes(path) ? 'GET' : 'POST'),
+          'Phương thức không hợp lệ.',
+        )
+        if (path === 'register') {
+          const user = await addUser(q, input)
+          return event(q, user.id, 'Đăng ký tài khoản', 'staff/' + user.id)
+        }
+        if (path === 'login' || path === 'forgot') {
+          const login = z.string().trim().toLowerCase().min(1).max(50).parse(input.login)
+          const [p] = await q(
+            'select * from profiles where (username=$1 or phone=$1) and not deleted for update',
+            [login],
+          )
+          if (path === 'forgot') {
+            if (p && p.role === 'employee' && p.state === 1) {
+              const rows = await q(
+                "insert into requests(owner,kind,target,data) values($1,'password','account','{}') on conflict do nothing returning id",
+                [p.id],
+              )
+              if (rows.length) await event(q, p.id, 'Yêu cầu cấp lại mật khẩu', 'requests')
+            }
+            return
+          }
+          const pass = password.parse(input.password)
+          const match = await verify(pass, p?.password || '0'.repeat(32) + ':' + '0'.repeat(128))
+          check(p && match, 'Tên đăng nhập hoặc mật khẩu không đúng.')
+          check(
+            p.state === 1,
+            p.state === 0 ? 'Tài khoản đang chờ quản trị viên phê duyệt.' : 'Tài khoản đã bị khóa.',
+          )
+          const token = randomBytes(32).toString('hex')
+          const ttl = input.remember === true ? 2592000 : 43200
+          await q('delete from sessions where expires<now() or token=$1', [key])
+          await q("select set_config('pd.uid',$1,true)", [String(p.id)])
+          await q(
+            "insert into sessions(token,owner,expires) values($1,$2,now()+$3*interval '1 second')",
+            [tokenKey(token), p.id, ttl],
+          )
+          res.cookie('pd_session', token, {
+            httpOnly: true,
+            sameSite: 'strict',
+            secure: production,
+            ...(input.remember === true ? { maxAge: ttl * 1000 } : {}),
+          })
+          return
+        }
+        if (path === 'logout') {
+          await q('delete from sessions where token=$1', [key])
+          res.clearCookie('pd_session')
+          return
+        }
+        const [me] = await q(
+          `select ${publicProfile} from profiles where id=(select owner from sessions where token=$1 and expires>now()) and state=1 and not deleted for share`,
+          [key],
+        )
+        if (!me) return null
+        await q("select set_config('pd.uid',$1,true)", [String(me.id)])
+        if (path === 'events') return true
+        if (path === 'photo') {
+          check(!me.forced)
+          const kind = z.enum(kinds).parse(req.query.kind)
+          const ref = id.parse(Number(req.query.ref))
+          const field = z.string().parse(req.query.field)
+          check(['photo', 'before', 'after'].includes(field))
+          if (me.role !== 'admin') await member(q, me.id)
+          const [image] = await q(
+            `select p.data->>$1 as src from private_details p join ${kind} r on r.id=p.ref where p.kind=$2 and p.ref=$3 and not r.deleted`,
+            [field, kind, ref],
+          )
+          check(image?.src?.startsWith('data:image/'))
+          return image.src
+        }
+        if (path === 'state') {
+          if (req.query.rev === revision) return { revision }
+          const rev = revision
+          if (me.role !== 'admin') await member(q, me.id)
+          return { ...(await snapshot(q, me)), revision: rev }
+        }
+        return act(q, me, path, { ...input, ...(path === 'password' ? { token: key } : {}) })
+      })
+      if (result === null) return res.status(401).json({ error: 'Vui lòng đăng nhập lại.' })
+      if (path === 'events') return subscribe(res)
+      if (path === 'photo') {
+        const [metadata, body] = String(result).split(',')
+        return res.type(metadata.slice(5, -7)).send(Buffer.from(body, 'base64'))
+      }
+      if (path !== 'state' && path !== 'login') publish()
+      res.json(result || { ok: true })
+    } catch (error: any) {
+      const errors: Record<string, string> = {
+        '23505': 'Thông tin đã tồn tại hoặc yêu cầu đang chờ duyệt.',
+        '42501': 'Bạn không có quyền thực hiện thao tác này.',
+        '23503': 'Dữ liệu liên quan không hợp lệ.',
+        '23514': 'Thời gian hoặc giá trị không hợp lệ.',
+      }
+      const invalid = error instanceof z.ZodError ? String(error.issues[0]?.path[0] || '') : ''
+      const validation: Record<string, string> = {
+        username: 'Tên đăng nhập cần 3–40 ký tự và bắt đầu bằng chữ cái.',
+        phone: 'Số điện thoại cần 10 chữ số và bắt đầu bằng 0.',
+        password: 'Mật khẩu cần từ 8 đến 128 ký tự.',
+        name: 'Vui lòng nhập họ tên từ 2 đến 80 ký tự.',
+        dept: 'Vui lòng chọn bộ phận.',
+        note: 'Vui lòng nhập lý do.',
+      }
+      const message =
+        error instanceof z.ZodError
+          ? validation[invalid] || 'Kiểm tra lại dữ liệu và thời gian đã nhập.'
+          : error.code
+            ? errors[error.code]
+            : error.constructor === Error
+              ? error.message
+              : null
+      if (!message) console.error(error.code, error.name)
+      res.status(message ? 400 : 500).json({ error: message || 'Không thể xử lý dữ liệu.' })
+    }
+  })
+  app.use('/api', (_req, res) => res.sendStatus(404))
+  return app
+}

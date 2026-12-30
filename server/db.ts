@@ -1,0 +1,119 @@
+import 'dotenv/config'
+import pg from 'pg'
+import { readFileSync } from 'node:fs'
+import { randomBytes, scrypt, timingSafeEqual, createHash } from 'node:crypto'
+import { promisify } from 'node:util'
+import { z } from 'zod'
+import { departments } from '../shared/model.ts'
+export type Query = (sql: string, args?: unknown[]) => Promise<any[]>
+export function check(
+  value: unknown,
+  message = 'Bạn không có quyền thực hiện thao tác này.',
+): asserts value {
+  if (!value) throw new Error(message)
+}
+const derive = promisify(scrypt)
+export async function hash(password: string, salt = randomBytes(16).toString('hex')) {
+  const digest = (await derive(password, salt, 64)) as Buffer
+  return salt + ':' + digest.toString('hex')
+}
+export async function verify(pass: string, encoded: string) {
+  const candidate = await hash(pass, encoded.split(':')[0])
+  return timingSafeEqual(Buffer.from(candidate), Buffer.from(encoded))
+}
+export const tokenKey = (token: string) => createHash('sha256').update(token).digest('hex')
+export const password = z.string().min(8).max(128)
+export const phone = z
+  .string()
+  .trim()
+  .regex(/^0\d{9}$/)
+export const account = z
+  .object({
+    name: z.string().trim().min(2).max(80),
+    username: z
+      .string()
+      .trim()
+      .toLowerCase()
+      .regex(/^[a-z][a-z0-9_.-]{2,39}$/),
+    phone,
+    password,
+    dept: z.enum(departments),
+    avatar: z.string().optional(),
+  })
+  .strict()
+export function image(value: unknown) {
+  check(
+    typeof value === 'string' &&
+      value.length < 1500000 &&
+      /^data:image\/(jpeg|png|webp);base64,[a-zA-Z0-9+/]+=*$/.test(value),
+    'Ảnh không hợp lệ hoặc vượt quá 1 MB.',
+  )
+}
+export async function addUser(q: Query, input: unknown, state = 0, admin = false) {
+  const d = account.parse(input)
+  if (d.avatar) image(d.avatar)
+  const [row] = await q(
+    'insert into profiles(name,username,phone,dept,avatar,password,state,role) values($1,$2,$3,$4,$5,$6,$7,$8) returning id,name',
+    [
+      d.name,
+      d.username,
+      d.phone,
+      d.dept,
+      d.avatar,
+      await hash(d.password),
+      state,
+      admin ? 'admin' : 'employee',
+    ],
+  )
+  return row
+}
+export async function database(path?: string) {
+  const url = process.env.DATABASE_URL
+  if (!path && process.argv.includes('--production')) check(url, 'Cần DATABASE_URL khi triển khai.')
+  const pool = !path && url ? new pg.Pool({ connectionString: url, max: 5 }) : null
+  const embedded = pool
+    ? null
+    : new (await import('@electric-sql/pglite')).PGlite(path || '.local/store')
+  async function transaction<T>(work: (q: Query) => Promise<T>) {
+    const run = async (client: any) => {
+      const q: Query = async (sql, params = []) => (await client.query(sql, params)).rows
+      await q('set local search_path=pd,pg_catalog')
+      await q("set local timezone='Asia/Ho_Chi_Minh'")
+      return work(q)
+    }
+    if (embedded) return embedded.transaction(run)
+    const client = await pool!.connect()
+    try {
+      await client.query('BEGIN')
+      const result = await run(client)
+      await client.query('COMMIT')
+      return result
+    } catch (e) {
+      await client.query('ROLLBACK')
+      throw e
+    } finally {
+      client.release()
+    }
+  }
+  async function migrate() {
+    const sql = readFileSync(new URL('./schema.sql', import.meta.url), 'utf8')
+    if (embedded) {
+      await embedded.waitReady
+      if (
+        !(await embedded.query<{ t: string | null }>("select to_regclass('pd.profiles') as t")).rows[0]!
+          .t
+      )
+        await embedded.exec('begin;' + sql + 'commit;')
+    } else await pool!.query('begin;' + sql + 'commit;')
+  }
+  if (embedded) await migrate()
+  return {
+    transaction,
+    migrate,
+    close: async () => {
+      if (pool) await pool.end()
+      else await embedded!.close()
+    },
+  }
+}
+export type DB = Awaited<ReturnType<typeof database>>
