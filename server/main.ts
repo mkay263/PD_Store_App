@@ -1,11 +1,21 @@
 import express from 'express'
 import { database } from './db.ts'
 import { appFor } from './app.ts'
+import { prepareStore } from './setup.ts'
 const production = process.argv.includes('--production')
 if (production && process.argv.includes('--sample'))
   throw Error('Dữ liệu mẫu chỉ dùng trong chế độ cục bộ.')
 const db = await database(process.argv.includes('--sample') ? '.local/demo' : undefined)
+if (production) {
+  try {
+    await prepareStore(db, process.env)
+  } catch (error) {
+    await db.close()
+    throw error
+  }
+}
 const app = appFor(db, production)
+app.get('/healthz', (_, res) => res.sendStatus(200))
 if (production && process.env.TRUST_PROXY_HOPS)
   app.set('trust proxy', Number(process.env.TRUST_PROXY_HOPS))
 if (production || process.argv.includes('--preview')) {

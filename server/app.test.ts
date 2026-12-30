@@ -4,11 +4,13 @@ import { once } from 'node:events'
 import { appFor } from './app.ts'
 import { database, addUser } from './db.ts'
 import { member } from './work.ts'
+import { prepareStore } from './setup.ts'
 import { statuses, marks } from '../shared/model.ts'
 
 test('PD Store · API và phân quyền PostgreSQL', async (t) => {
   const db = await database('memory://')
-  const server = appFor(db).listen(0, '127.0.0.1')
+  const renderOrigin = 'https://pd-test.onrender.com'
+  const server = appFor(db, true, renderOrigin).listen(0, '127.0.0.1')
   await once(server, 'listening')
   t.after(async () => {
     server.close()
@@ -19,14 +21,16 @@ test('PD Store · API và phân quyền PostgreSQL', async (t) => {
     let cookie = ''
     return async (path: string, body?: unknown, status = 200) => {
       const res = await fetch('http://127.0.0.1:' + addr.port + '/api/' + path, {
-        headers: { cookie, 'Content-Type': 'application/json' },
+        headers: { cookie, 'Content-Type': 'application/json', origin: renderOrigin },
         ...(body === undefined ? {} : { method: 'POST', body: JSON.stringify(body) }),
       })
       const payload = res.headers.get('content-type')?.includes('image/')
         ? await res.text()
         : await res.json()
       assert.equal(res.status, status, path + ' ' + (payload.error || ''))
-      cookie = res.headers.get('set-cookie')?.split(';')[0] ?? cookie
+      const header = res.headers.get('set-cookie')
+      if (path === 'login' && status === 200) assert.match(header || '', /; Secure/)
+      cookie = header?.split(';')[0] ?? cookie
       return payload
     }
   }
@@ -35,8 +39,12 @@ test('PD Store · API và phân quyền PostgreSQL', async (t) => {
     b = client()
   const password = 'test-only-123'
   const staff = { name: 'Minh An', username: 'minh', phone: '0900000001', dept: 'Bán hàng', password }
+  const firstAdmin = { ADMIN_USER: 'admin', ADMIN_PHONE: '0900000000', ADMIN_PASSWORD: password }
+  await prepareStore(db, firstAdmin)
+  await prepareStore(db, {})
+  await prepareStore(db, { ...firstAdmin, ADMIN_PASSWORD: 'different-on-restart' })
   await db.transaction(async (q) => {
-    await addUser(q, { ...staff, username: 'admin', phone: '0900000000' }, 1, true)
+    assert.equal((await q("select id from profiles where role='admin'")).length, 1)
     await addUser(q, { ...staff, username: 'tech', phone: '0900000002', dept: 'Kỹ thuật' }, 1)
   })
   await a('state', undefined, 401)

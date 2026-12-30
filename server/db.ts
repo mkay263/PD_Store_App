@@ -70,7 +70,9 @@ export async function addUser(q: Query, input: unknown, state = 0, admin = false
 export async function database(path?: string) {
   const url = process.env.DATABASE_URL
   if (!path && process.argv.includes('--production')) check(url, 'Cần DATABASE_URL khi triển khai.')
-  const pool = !path && url ? new pg.Pool({ connectionString: url, max: 5 }) : null
+  const pool =
+    !path && url ? new pg.Pool({ connectionString: url, max: 5, connectionTimeoutMillis: 15000 }) : null
+  pool?.on('error', (error) => console.error('PostgreSQL · kết nối rỗi bị ngắt:', error.name))
   const embedded = pool
     ? null
     : new (await import('@electric-sql/pglite')).PGlite(path || '.local/store')

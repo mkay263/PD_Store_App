@@ -1,5 +1,5 @@
 create schema pd;
-set search_path=pd,pg_catalog;
+set local search_path=pd,pg_catalog;
 do $$ begin
  if not exists(select from pg_roles where rolname='pd_member') then create role pd_member nologin; end if;
  execute format('grant pd_member to %I',current_user);

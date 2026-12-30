@@ -187,7 +187,11 @@ async function act(q: Query, me: Profile, path: string, b: any) {
   }
   check(false, 'Thao tác không hợp lệ.')
 }
-export function appFor(db: DB, production = false) {
+export function appFor(
+  db: DB,
+  production = false,
+  origin = process.env.APP_ORIGIN || (production ? process.env.RENDER_EXTERNAL_URL : undefined),
+) {
   const app = express()
   app.use(
     helmet({
@@ -201,7 +205,7 @@ export function appFor(db: DB, production = false) {
       req.method === 'POST' &&
       (!req.is('application/json') ||
         (req.headers.origin &&
-          req.headers.origin !== (process.env.APP_ORIGIN || req.protocol + '://' + req.headers.host)))
+          req.headers.origin !== (origin || req.protocol + '://' + req.headers.host)))
     )
       return res.sendStatus(403)
     next()

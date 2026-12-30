@@ -1,5 +1,7 @@
 # PD Store
 
+**[Triển khai trên Supabase và Render, đăng nhập từ điện thoại](ONLINE.md)** · [Cấu hình Render](render.yaml)
+
 Ứng dụng quản lý nội bộ cửa hàng điện thoại bằng tiếng Việt. Một máy chủ Node phục vụ giao diện React, API và thông báo theo thời gian thực. Trình duyệt trên điện thoại, máy tính bảng và máy tính dùng chung một địa chỉ. Múi giờ nghiệp vụ là Asia/Ho_Chi_Minh (GMT+7), tiền tệ là đồng Việt Nam.
 
 ## Chạy thử
@@ -42,6 +44,8 @@ Máy chủ đọc biến môi trường hoặc tệp `.env` ở gốc dự án. 
 Để phát triển trên một máy, để trống `DATABASE_URL`. `npm run admin` khởi tạo PostgreSQL nhúng trong `.local/store` rồi tạo quản trị viên đầu tiên. Tắt máy chủ trước khi chạy công cụ quản trị trên cùng thư mục dữ liệu nhúng. Sau đó chạy `npm run dev`. Ứng dụng ở địa chỉ cục bộ như trên. Nếu đã mở bản mẫu, dừng nó hoặc đặt cổng khác.
 
 ## Triển khai cho cửa hàng
+
+Với Supabase và Render, dùng [hướng dẫn thiết lập tự động](ONLINE.md). Các bước dưới đây dành cho máy chủ tự quản lý, khi bạn muốn tạo lược đồ và Admin bằng dòng lệnh.
 
 1. Tạo một cơ sở dữ liệu PostgreSQL riêng trên máy chủ trực tuyến. Thử nghiệm đã dùng PostgreSQL 18. Lược đồ cần quyền tạo schema và vai trò NOLOGIN `pd_member`. Dùng tài khoản quản lý lược đồ, với quyền chuyển sang vai trò này. Giới hạn kết nối cơ sở dữ liệu ở máy chủ ứng dụng. Nếu dùng Supabase, sử dụng kết nối PostgreSQL trực tiếp và giữ schema `pd` riêng tư.
 2. Đặt `DATABASE_URL` ở dịch vụ Node. Chỉ dùng cơ sở dữ liệu trống trong bước tạo ban đầu. Cấu hình TLS và chứng thư theo nhà cung cấp. Chạy `npm ci`, `npm run build`, sau đó `npm run migrate` một lần để tạo [lược đồ](server/schema.sql). Nếu đã có schema, lệnh khởi tạo sẽ trả lỗi và giao dịch sẽ được hủy.
