@@ -1,3 +1,4 @@
+import { configurePush } from './push.ts'
 import express, { type Response } from 'express'
 import helmet from 'helmet'
 import { rateLimit } from 'express-rate-limit'
@@ -280,7 +281,7 @@ export function appFor(
             httpOnly: true,
             sameSite: 'strict',
             secure: production,
-            ...(input.remember === true ? { maxAge: ttl * 1000 } : {}),
+            maxAge: ttl * 1000,
           })
           return
         }
@@ -295,6 +296,10 @@ export function appFor(
         )
         if (!me) return null
         await q("select set_config('pd.uid',$1,true)", [String(me.id)])
+        if (['push-key', 'push-on', 'push-off', 'push-test'].includes(path)) {
+          check(!me.forced)
+          return configurePush(q, key, path, input)
+        }
         if (path === 'events') return true
         if (path === 'photo') {
           check(!me.forced)
@@ -324,7 +329,10 @@ export function appFor(
         const [metadata, body] = String(result).split(',')
         return res.type(metadata.slice(5, -7)).send(Buffer.from(body, 'base64'))
       }
-      if (path !== 'state' && path !== 'login') publish()
+      if (!['state', 'login', 'push-on', 'push-off', 'push-key'].includes(path)) {
+        publish()
+        void app.locals.deliver?.()
+      }
       res.json(result || { ok: true })
     } catch (error: any) {
       const errors: Record<string, string> = {

@@ -9,7 +9,6 @@ import {
   Sun,
   UserRound,
   LockKeyhole,
-  Smartphone,
   Store,
   ShieldCheck,
   ShoppingBag,
@@ -19,13 +18,14 @@ import {
 import './style.css'
 import { Workspace } from './Workspace'
 import { departments, type Snapshot } from '../shared/model'
+import { ConnectionAlert, PhotoPicker } from './mobile'
 import { api, Toast, upload, Password } from './ui'
 import illustration from './store.webp'
 export function Brand() {
   return (
     <div className="brand">
       <i>
-        <Smartphone size={29} strokeWidth={2.4} />
+        <img width="44" height="44" src="/icon-180.png" alt="" />
       </i>
       PD Store
     </div>
@@ -68,7 +68,10 @@ function Login({ refresh }: { refresh: () => Promise<void> }) {
       if (register) {
         if (values.password !== values.confirm) throw Error('Mật khẩu xác nhận không khớp.')
         delete values.confirm
-        values.avatar = await upload(values.avatar ?? null)
+        values.avatar = await upload(
+          (values['camera-avatar'] as File)?.size ? values['camera-avatar']! : (values.avatar ?? null),
+        )
+        delete values['camera-avatar']
       }
       await api(mode, login ? { ...values, remember: values.remember === 'on' } : values)
       if (login) await refresh()
@@ -149,10 +152,10 @@ function Login({ refresh }: { refresh: () => Promise<void> }) {
                   ))}
                 </select>
               </label>
-              <label>
+              <div className="field">
                 Ảnh đại diện (tùy chọn)
-                <input name="avatar" type="file" accept="image/*" />
-              </label>
+                <PhotoPicker name="avatar" />
+              </div>
             </>
           ) : null}
           <label>
@@ -173,7 +176,14 @@ function Login({ refresh }: { refresh: () => Promise<void> }) {
           {login && (
             <div className="row between remember">
               <label>
-                <input type="checkbox" name="remember" />
+                <input
+                  type="checkbox"
+                  name="remember"
+                  defaultChecked={
+                    window.matchMedia('(display-mode: standalone)').matches ||
+                    !!(navigator as any).standalone
+                  }
+                />
                 Ghi nhớ đăng nhập
               </label>
               <button type="button" className="link" onClick={() => change('forgot')}>
@@ -206,7 +216,7 @@ function Login({ refresh }: { refresh: () => Promise<void> }) {
 function App() {
   const [data, set] = useState<Snapshot | null>()
   const [message, notify] = useState('')
-  const [offline, failed] = useState(false)
+  const [offline, failed] = useState(!navigator.onLine)
   const revision = React.useRef('')
   const sequence = React.useRef(0)
   async function refresh(quick = false) {
@@ -218,7 +228,9 @@ function App() {
       revision.current = d.revision
       if (d.me) set(d)
     } catch (e: any) {
+      if (current !== sequence.current) return
       if (e.status === 401) {
+        failed(false)
         set(null)
         revision.current = ''
       } else failed(true)
@@ -229,12 +241,27 @@ function App() {
     window.addEventListener('notice', toast)
     void refresh()
     const timer = setInterval(() => {
-      if (document.visibilityState === 'visible' && revision.current) void refresh(true)
+      if (document.visibilityState === 'visible' && navigator.onLine && revision.current)
+        void refresh(true)
     }, 30000)
-    const focus = () => void refresh(true)
+    const lose = () => failed(true)
+    const resume = () => {
+      if (!document.hidden) void refresh(true)
+    }
+    window.addEventListener('offline', lose)
+    window.addEventListener('pd-disconnected', lose)
+    window.addEventListener('online', resume)
+    document.addEventListener('visibilitychange', resume)
+    const focus = () => {
+      if (revision.current) void refresh(true)
+    }
     window.addEventListener('focus', focus)
     return () => {
       clearInterval(timer)
+      window.removeEventListener('offline', lose)
+      window.removeEventListener('pd-disconnected', lose)
+      window.removeEventListener('online', resume)
+      document.removeEventListener('visibilitychange', resume)
       window.removeEventListener('focus', focus)
       window.removeEventListener('notice', toast)
     }
@@ -256,11 +283,7 @@ function App() {
   }, [message])
   return (
     <>
-      {offline && (
-        <button className="offline" onClick={() => refresh()}>
-          Mất kết nối · Thử lại
-        </button>
-      )}
+      {offline && <ConnectionAlert retry={() => void refresh()} />}
       {data ? (
         <Workspace key={data.me.id} {...data} reload={refresh} />
       ) : data === null ? (
@@ -277,5 +300,10 @@ function App() {
       )}
     </>
   )
+}
+if ('serviceWorker' in navigator && import.meta.env.PROD) {
+  void navigator.serviceWorker
+    .register('/sw.js', { updateViaCache: 'none' })
+    .catch(() => Toast('Không thể đăng ký dịch vụ thông báo.'))
 }
 createRoot(document.getElementById('root')!).render(<App />)

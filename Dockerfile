@@ -4,6 +4,7 @@ COPY package*.json ./
 RUN npm ci
 COPY index.html tsconfig.json ./
 COPY server ./server
+COPY public ./public
 COPY src ./src
 COPY shared ./shared
 RUN npm run build && npm prune --omit=dev

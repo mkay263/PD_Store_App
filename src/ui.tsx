@@ -4,21 +4,32 @@ export function Toast(detail: string) {
   window.dispatchEvent(new CustomEvent('notice', { detail }))
 }
 export async function api(path: string, body?: unknown) {
-  const res = await fetch(
-    '/api/' + path,
-    body === undefined
+  if (!navigator.onLine) throw Error('Đang ngoại tuyến. Dữ liệu chưa được gửi.')
+  const res = await fetch('/api/' + path, {
+    cache: 'no-store',
+    signal: typeof AbortSignal.timeout === 'function' ? AbortSignal.timeout(90000) : undefined,
+    ...(body === undefined
       ? {}
-      : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) },
-  )
-  const result = await res.json().catch(() => ({ error: 'Máy chủ chưa sẵn sàng.' }))
-  if (!res.ok) throw Object.assign(Error(result.error || 'Thao tác thất bại.'), { status: res.status })
+      : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
+  }).catch(() => {
+    window.dispatchEvent(new Event('pd-disconnected'))
+    throw Error('Chưa nhận xác nhận từ máy chủ. Kiểm tra lại dữ liệu trước khi gửi lại.')
+  })
+  const result = await res.json().catch(() => {
+    window.dispatchEvent(new Event('pd-disconnected'))
+    throw Error('Máy chủ chưa xác nhận. Hãy kiểm tra dữ liệu trước khi thử lại.')
+  })
+  if (!res.ok || result.error)
+    throw Object.assign(Error(result.error || 'Thao tác thất bại.'), { status: res.status })
   return result
 }
 export async function upload(file: FormDataEntryValue | null) {
   if (!(file instanceof File) || !file.size) return undefined
   if (!file.type.startsWith('image/') || file.size > 12000000)
     throw Error('Vui lòng chọn ảnh dưới 12 MB.')
-  const img = await createImageBitmap(file)
+  const img = await createImageBitmap(file).catch(() => {
+    throw Error('Máy không đọc được ảnh này. Thử chụp ảnh mới hoặc chọn JPEG.')
+  })
   const canvas = document.createElement('canvas')
   const ratio = Math.min(1, 1200 / Math.max(img.width, img.height))
   canvas.width = img.width * ratio

@@ -38,6 +38,7 @@ import {
   type Values,
 } from '../shared/model'
 import { Activities, type Go, type Send } from './Workspace'
+import { PhotoPicker } from './mobile'
 import { Toast, upload, Table } from './ui'
 type Props = { s: Snapshot; go: Go }
 type Action = { send: Send; archive: (kind: string, id: number) => void }
@@ -89,7 +90,10 @@ export function WorkForm({ s, kind, current: r, send, archive, edit, go }: FormP
       for (const [key, f] of Object.entries(schema)) {
         if (progress && !f.progress) continue
         if (f.type === 'file') {
-          const src = (await upload(form.get(key))) || data[key]
+          const src =
+            (await upload(
+              (form.get('camera-' + key) as File)?.size ? form.get('camera-' + key) : form.get(key),
+            )) || data[key]
           if (src) values[key] = src
         } else if (data[key] !== undefined && data[key] !== '') values[key] = data[key]
       }
@@ -195,6 +199,7 @@ export function WorkForm({ s, kind, current: r, send, archive, edit, go }: FormP
           const props = {
             required: f.required,
             name: key,
+            'aria-label': f.label,
             value: data[key] ?? '',
             onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
               set({
@@ -207,7 +212,7 @@ export function WorkForm({ s, kind, current: r, send, archive, edit, go }: FormP
           }
           const numeric = f.type === 'money' || f.type === 'number'
           return (
-            <label key={key}>
+            <div key={key} className="field">
               {f.label}
               {f.required ? ' *' : ''}
               {f.type === 'money' ? ' (₫)' : ''}
@@ -221,7 +226,7 @@ export function WorkForm({ s, kind, current: r, send, archive, edit, go }: FormP
                       </button>
                     </>
                   )}
-                  <input type="file" accept="image/*" name={key} />
+                  <PhotoPicker name={key} />
                 </>
               ) : Array.isArray(f.type) ? (
                 <select {...props}>
@@ -248,7 +253,7 @@ export function WorkForm({ s, kind, current: r, send, archive, edit, go }: FormP
                   type={numeric ? 'number' : f.type || 'text'}
                 />
               )}
-            </label>
+            </div>
           )
         })}
       </div>

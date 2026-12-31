@@ -5,6 +5,8 @@
 !tsconfig.json
 !server/
 !server/**
+!public/
+!public/**
 !src/
 !src/**
 !shared/

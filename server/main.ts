@@ -1,4 +1,5 @@
 import express from 'express'
+import { setupPush, pushDelivery } from './push.ts'
 import { database } from './db.ts'
 import { appFor } from './app.ts'
 import { prepareStore } from './setup.ts'
@@ -14,7 +15,15 @@ if (production) {
     throw error
   }
 }
+await setupPush(db)
 const app = appFor(db, production)
+const origin = process.env.APP_ORIGIN || process.env.RENDER_EXTERNAL_URL
+if (origin?.startsWith('https://')) {
+  const deliver = pushDelivery(db, new URL(origin).origin)
+  app.locals.deliver = deliver
+  void deliver()
+  setInterval(deliver, 60000).unref()
+}
 app.get('/healthz', (_, res) => res.sendStatus(200))
 if (production && process.env.TRUST_PROXY_HOPS)
   app.set('trust proxy', Number(process.env.TRUST_PROXY_HOPS))

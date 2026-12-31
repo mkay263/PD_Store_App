@@ -4,6 +4,12 @@
 
 Ứng dụng quản lý nội bộ cửa hàng điện thoại bằng tiếng Việt. Một máy chủ Node phục vụ giao diện React, API và thông báo theo thời gian thực. Trình duyệt trên điện thoại, máy tính bảng và máy tính dùng chung một địa chỉ. Múi giờ nghiệp vụ là Asia/Ho_Chi_Minh (GMT+7), tiền tệ là đồng Việt Nam.
 
+## Dùng trên iPhone
+
+[Mở hướng dẫn cài từ Safari, cấp quyền thông báo và thử chụp ảnh](ONLINE.md#3-cài-pd-store-trên-iphone). Web Push yêu cầu HTTPS và ứng dụng đã được thêm vào Màn hình chính trên iOS 16.4 trở lên. [Tài liệu WebKit](https://webkit.org/blog/13878/web-push-for-web-apps-on-ios-and-ipados/)
+
+Để chạy kiểm thử giả lập iPhone, chạy `npx playwright install webkit`, đặt `PD_WEBKIT=1` và chạy `npm run test:ui`. Kiểm thử API dùng bộ gửi giả lập để kiểm tra phân phối cho Admin, nhân viên và thu hồi theo phiên. Để kiểm tra chuỗi gửi thật, dùng **Gửi thử** trên iPhone đã cài ứng dụng.
+
 ## Chạy thử
 
 Dùng Node.js 22.16 trở lên và npm. Mở terminal tại thư mục dự án. Trên PowerShell, có thể dùng `npm.cmd` thay cho `npm`.

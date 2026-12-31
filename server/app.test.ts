@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
+import { setupPush, pushDelivery } from './push.ts'
 import { appFor } from './app.ts'
 import { database, addUser } from './db.ts'
 import { member } from './work.ts'
@@ -9,6 +10,7 @@ import { statuses, marks } from '../shared/model.ts'
 
 test('PD Store · API và phân quyền PostgreSQL', async (t) => {
   const db = await database('memory://')
+  await setupPush(db)
   const renderOrigin = 'https://pd-test.onrender.com'
   const server = appFor(db, true, renderOrigin).listen(0, '127.0.0.1')
   await once(server, 'listening')
@@ -52,6 +54,24 @@ test('PD Store · API và phân quyền PostgreSQL', async (t) => {
   await a('register', staff)
   await a('login', { login: staff.phone, password }, 400)
   await admin('login', { login: 'admin', password })
+  const subscription = {
+    endpoint: 'https://web.push.apple.com/test',
+    keys: { auth: 'B'.repeat(22), p256dh: 'A'.repeat(87) },
+  }
+  await admin('push-on', { ...subscription, endpoint: 'https://example.com/' }, 400)
+  await admin('push-on', subscription)
+  await admin('push-test', {})
+  let pushed = 0
+  const deliver = pushDelivery(db, renderOrigin, async (sub) => {
+    assert.equal(sub.endpoint, subscription.endpoint)
+    pushed++
+    return { statusCode: 201, body: '', headers: {} }
+  })
+  await deliver()
+  await deliver()
+  assert.equal(pushed, 1)
+  await admin('push-off', {})
+  assert.equal((await admin('push-key', {})).enabled, false)
   const first = await admin('state')
   const employee = first.people.find((p: any) => p.username === 'minh')
   assert.equal(employee.role, 'employee')
@@ -103,7 +123,10 @@ test('PD Store · API và phân quyền PostgreSQL', async (t) => {
   await b('record', update, 400)
   await b('archive', { kind: 'sales', id: row.id, value: true }, 400)
   await a('record', { ...update, data: { ...data, photo } })
+  await a('push-on', subscription)
   await admin('confirm', { kind: 'sales', id: row.id, value: true })
+  await deliver()
+  assert.equal(pushed, 2)
   await a('record', { ...update, version: 3 }, 400)
   await a('request', { kind: 'sales', id: row.id, data: { note: 'Điều chỉnh giá' } })
   const req = (await admin('state')).requests[0]
@@ -142,6 +165,8 @@ test('PD Store · API và phân quyền PostgreSQL', async (t) => {
   await admin('review', { id: request.id, approve: true })
   assert.ok((await a('state')).attendance.some((r: any) => r.day === '2025-01-02'))
   await admin('reset', { id: employee.id, password: 'temporary' })
+  await deliver()
+  assert.equal((await db.transaction((q) => q('select token from webpush_clients'))).length, 0)
   await a('state', undefined, 401)
   await a('login', { login: 'minh', password: 'temporary' })
   assert.equal((await a('state')).records, undefined)

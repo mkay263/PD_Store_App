@@ -36,7 +36,17 @@ Chọn dịch vụ, sao chép URL HTTPS mà Render hiển thị. Mở `/healthz`
 
 Sau lần đăng nhập thành công, vào **Environment** của dịch vụ, xóa ba biến bắt đầu bằng `ADMIN_`. Giữ lại `DATABASE_URL`, `TRUST_PROXY_HOPS` và `NODE_VERSION`. Lưu thay đổi và triển khai lại. Sau khi dịch vụ trở lại trạng thái Live, đăng nhập lại bằng tài khoản vừa tạo. Để đổi mật khẩu, vào **Tài khoản**.
 
-## 3. Đưa nhân viên vào sử dụng
+## 3. Cài PD Store trên iPhone
+
+1. Dùng Safari mở đúng tên miền HTTPS chính thức. Chọn **Chia sẻ → Thêm vào Màn hình chính**. Nếu có tùy chọn **Mở dưới dạng ứng dụng web**, hãy bật rồi chọn **Thêm**.
+2. Mở **PD Store** từ biểu tượng màu xanh trên màn hình chính. Đăng nhập trong cửa sổ này. Trên máy cá nhân, chọn **Ghi nhớ đăng nhập** để giữ phiên tối đa 30 ngày. Bỏ chọn nếu dùng chung máy. Phiên mặc định kéo dài 12 giờ. Khi bàn giao điện thoại, đăng xuất để ngắt phiên và đăng ký nhận thông báo của tài khoản trên máy.
+3. Với iOS 16.4 trở lên, trong ứng dụng vừa cài, nhấn biểu tượng chuông → **Bật thông báo trên máy này** → **Cho phép**. Nhấn **Gửi thử**, chuyển sang màn hình chính, kiểm tra thông báo và chạm vào để về hộp thư. Mỗi người chủ động cho phép trên từng thiết bị. Khi đã cấp quyền, Admin nhận sự kiện từ nhân viên, nhân viên nhận phản hồi và cập nhật được giao. Nội dung trên màn hình khóa chỉ báo có tin mới.
+4. Trong phiếu, chọn **Chụp ảnh** để mở camera sau hoặc **Chọn ảnh** để chọn từ thư viện. Xem tên ảnh rồi lưu. Mở lại phiếu, kiểm tra ảnh trên tài khoản có quyền xem. Máy chủ lưu ảnh trong PostgreSQL với dữ liệu riêng.
+5. Nếu gặp cảnh báo mất mạng, giữ nguyên biểu mẫu, kết nối lại rồi kiểm tra danh sách trước khi gửi lại. Nếu mất mạng sau khi bấm lưu, giao dịch có thể đã đến máy chủ. Ứng dụng chỉ báo thành công khi đã nhận phản hồi API. Service Worker hiển thị trang nhắc kết nối lại khi mở ứng dụng lúc ngoại tuyến.
+
+Máy chủ tự tạo cặp khóa VAPID ở lần khởi động đầu. Khóa nằm trong schema riêng của Supabase. Giữ nguyên cơ sở dữ liệu khi cập nhật phiên bản. Render cung cấp `RENDER_EXTERNAL_URL` cho tên miền mặc định. Nếu đổi tên miền, đặt `APP_ORIGIN` bằng địa chỉ HTTPS mới rồi cài lại ứng dụng và bật thông báo trên tên miền đó.
+
+## 4. Đưa nhân viên vào sử dụng
 
 1. Gửi cho nhân viên **đường dẫn HTTPS của Render**. Mỗi người mở bằng Safari hoặc Chrome, chọn **Đăng ký**, điền thông tin và gửi.
 2. Admin vào **Nhân viên**, mở từng người đang chờ duyệt. Đối chiếu họ tên, điện thoại, chọn bộ phận, ca và trạng thái **Đang hoạt động**, rồi lưu. Với kỹ thuật viên cần cập nhật tiến độ, bật quyền cập nhật phiếu được giao.
@@ -45,7 +55,7 @@ Sau lần đăng nhập thành công, vào **Environment** của dịch vụ, x�
 
 Ứng dụng cần Internet để ghi dữ liệu. Thông báo đồng bộ khi ứng dụng đang mở. Khi mở lại trang, ứng dụng lấy dữ liệu mới. Bản mẫu trên máy và dữ liệu trong Supabase độc lập.
 
-## 4. Khi có lỗi
+## 5. Khi có lỗi
 
 | Dấu hiệu                                     | Cách xử lý                                                                                                                                                                                                                                                                                                                                                                                 |
 | -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -56,7 +66,7 @@ Sau lần đăng nhập thành công, vào **Environment** của dịch vụ, x�
 | Gửi biểu mẫu bị lỗi 403                      | Mở đúng URL HTTPS trên Render. Nếu dùng tên miền riêng, đặt `APP_ORIGIN` thành địa chỉ chính xác, ví dụ `https://store.example.com`, bỏ dấu gạch chéo cuối.                                                                                                                                                                                                                                |
 | Tài khoản chờ duyệt hoặc bị khóa             | Admin mở **Nhân viên** để kiểm tra trạng thái. Khi quên mật khẩu, nhân viên gửi yêu cầu, Admin cấp lại và nhân viên đổi mật khẩu khi đăng nhập.                                                                                                                                                                                                                                            |
 
-## 5. Sử dụng hằng ngày
+## 6. Sử dụng hằng ngày
 
 - [Bản cấu hình](render.yaml) chọn gói Free để thử. Render có thể cho dịch vụ ngủ sau 15 phút không có lưu lượng vào. Lần tiếp theo trang cần thời gian khởi động. Supabase có thể tạm dừng dự án Free có ít hoạt động trong 7 ngày. Khi dùng để chấm công hằng ngày, chọn dịch vụ luôn hoạt động và kiểm tra lịch sao lưu của gói Supabase. [Render Free](https://render.com/docs/free) · [Supabase khi vận hành](https://supabase.com/docs/guides/platform/going-into-prod)
 - Đặt lịch [sao lưu và thử phục hồi](README.md#sao-lưu-và-khôi-phục). Theo dõi dung lượng PostgreSQL vì ảnh được lưu cùng cơ sở dữ liệu.

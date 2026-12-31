@@ -176,7 +176,8 @@ form + form,
   padding-top: 22px;
   margin-top: 22px;
 }
-label {
+label,
+.field {
   display: grid;
   gap: 8px;
   font-weight: 500;
@@ -1021,5 +1022,241 @@ dd {
   }
   .person {
     display: none;
+  }
+}
+
+/* iPhone: keep controls outside the sensor housing and home indicator. */
+.brand i {
+  overflow: hidden;
+}
+.brand i img {
+  display: block;
+  height: 100%;
+  width: 100%;
+}
+.picker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+.picker label {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  flex: auto;
+  justify-content: center;
+  color: var(--blue);
+  border: 1px solid var(--line);
+  min-height: 44px;
+  border-radius: 10px;
+  position: relative;
+  cursor: pointer;
+}
+.picker label:focus-within {
+  outline: 2px solid var(--blue);
+}
+.picker input[type='file'] {
+  opacity: 0;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  cursor: pointer;
+}
+.picker small {
+  width: 100%;
+  overflow-wrap: anywhere;
+}
+.push {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  flex-wrap: wrap;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 12px;
+}
+.push h3 {
+  width: 100%;
+  margin: 0;
+}
+.offline {
+  min-height: 44px;
+  white-space: normal;
+  top: calc(8px + env(safe-area-inset-top));
+  max-width: 94%;
+  z-index: 99;
+}
+dialog .offline {
+  position: sticky;
+  bottom: 0;
+  top: auto;
+}
+button,
+a,
+input,
+select {
+  touch-action: manipulation;
+}
+@media (max-width: 900px), (max-height: 500px) and (pointer: coarse) {
+  body {
+    -webkit-text-size-adjust: 100%;
+    overscroll-behavior-x: none;
+  }
+  .access {
+    min-height: 100svh;
+    padding-top: calc(22px + env(safe-area-inset-top));
+    padding-bottom: calc(20px + env(safe-area-inset-bottom));
+  }
+  .top {
+    height: calc(60px + env(safe-area-inset-top));
+    padding-top: env(safe-area-inset-top);
+    padding-left: calc(8px + env(safe-area-inset-left));
+    padding-right: calc(8px + env(safe-area-inset-right));
+  }
+  .top h2 {
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  article {
+    padding: 16px calc(13px + env(safe-area-inset-right)) calc(96px + env(safe-area-inset-bottom))
+      calc(13px + env(safe-area-inset-left));
+  }
+  aside {
+    padding: calc(18px + env(safe-area-inset-top)) 12px calc(14px + env(safe-area-inset-bottom))
+      calc(12px + env(safe-area-inset-left));
+    width: calc(242px + env(safe-area-inset-left));
+    left: calc(-250px - env(safe-area-inset-left));
+    height: 100dvh;
+  }
+  aside.open {
+    left: 0;
+  }
+  .top .row {
+    min-width: 0;
+  }
+  .picker label {
+    font-size: 13px;
+  }
+  .dock {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    padding: 6px max(3px, env(safe-area-inset-right)) max(6px, env(safe-area-inset-bottom))
+      max(3px, env(safe-area-inset-left));
+    background: var(--paper);
+  }
+  .dock button {
+    min-height: 48px;
+    min-width: 0;
+    white-space: nowrap;
+    margin: 0;
+    font-size: clamp(9px, 2.7vw, 12px);
+    font-weight: 500;
+    border-radius: 12px;
+  }
+  .dock button svg {
+    width: 22px;
+    height: 22px;
+  }
+  .dock button.selected {
+    background: transparent;
+    font-weight: 700;
+    color: var(--blue);
+  }
+  .dock button.selected svg {
+    stroke-width: 2.4;
+  }
+  input:not([type='checkbox']),
+  select,
+  .input,
+  .filters input,
+  .filters select,
+  .access .input input {
+    font-size: 16px;
+  }
+  button:not(.link),
+  .icon {
+    min-height: 44px;
+  }
+  .grid2 > *,
+  .shell main,
+  .field,
+  .grid2 input,
+  .grid2 select,
+  dialog form,
+  article,
+  .filters > * {
+    min-width: 0;
+    max-width: 100%;
+  }
+  input[type='date'],
+  input[type='datetime-local'],
+  input[type='time'] {
+    width: 100%;
+    min-width: 0;
+    appearance: none;
+    -webkit-appearance: none;
+  }
+  dialog {
+    max-height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 14px);
+    margin: auto;
+    overscroll-behavior: contain;
+  }
+  .toast {
+    bottom: calc(85px + env(safe-area-inset-bottom));
+  }
+  .calendar small {
+    font-size: 10px;
+    overflow-wrap: anywhere;
+  }
+  .calendar button {
+    min-width: 0;
+  }
+}
+@media (max-width: 430px) {
+  .access input:not([type='checkbox']) {
+    font-size: 16px;
+  }
+  .access input::placeholder {
+    font-size: 12px;
+  }
+  .filters {
+    gap: 9px;
+  }
+  .filters > * {
+    max-width: 100%;
+  }
+  .dock button {
+    padding-inline: 0;
+  }
+}
+@media (max-width: 360px) {
+  .access .input {
+    padding-inline: 9px;
+    gap: 6px;
+  }
+  .access input::placeholder {
+    font-size: 11px;
+  }
+  .top .row {
+    gap: 1px;
+  }
+  .remember {
+    flex-wrap: wrap;
+  }
+  .calendar small {
+    font-size: 9px;
+  }
+}
+@media (display-mode: standalone) {
+  .access,
+  .loading {
+    min-height: 100dvh;
+  }
+  .shell,
+  .access {
+    background-color: var(--bg);
   }
 }

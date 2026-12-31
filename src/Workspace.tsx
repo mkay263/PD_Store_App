@@ -23,6 +23,7 @@ import {
   Check,
 } from 'lucide-react'
 import { Brand, Theme } from './main'
+import { PushSettings } from './mobile'
 import { Toast, api, Password, Modal, Table } from './ui'
 import {
   modules,
@@ -132,6 +133,18 @@ export function Workspace(s: Snapshot & { reload: () => Promise<void> }) {
     return () => clearInterval(timer)
   }, [])
   const admin = me.role === 'admin'
+  useEffect(() => {
+    const inbox = () => go('notifications')
+    const handle = (e: MessageEvent) => {
+      if (e.data === 'open-inbox') inbox()
+    }
+    if (location.search === '?inbox=1' && !me.forced) {
+      history.replaceState(null, '', '/')
+      inbox()
+    }
+    navigator.serviceWorker?.addEventListener('message', handle)
+    return () => navigator.serviceWorker?.removeEventListener('message', handle)
+  }, [me.forced])
   const menu = (Object.keys(pages) as Page[]).filter(
     (k) => admin || !['staff', 'requests', 'reports', 'logs', 'settings', 'trash'].includes(k),
   )
@@ -347,6 +360,7 @@ export function Workspace(s: Snapshot & { reload: () => Promise<void> }) {
           )}
           {page === 'notifications' && (
             <div className="panel">
+              <PushSettings />
               {!!unread && (
                 <button className="link" onClick={() => send('read', {}, 'Đã đọc tất cả')}>
                   Đánh dấu đã đọc tất cả
