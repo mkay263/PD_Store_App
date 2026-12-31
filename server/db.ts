@@ -1,6 +1,7 @@
 import 'dotenv/config'
 import pg from 'pg'
 import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 import { randomBytes, scrypt, timingSafeEqual, createHash } from 'node:crypto'
 import { promisify } from 'node:util'
 import { z } from 'zod'
@@ -67,11 +68,24 @@ export async function addUser(q: Query, input: unknown, state = 0, admin = false
   )
   return row
 }
+// Supabase's shared pooler uses its own CA. Keep trust scoped to this connection.
+export function postgresUrl(connection: string) {
+  const uri = new URL(connection)
+  if (!uri.hostname.endsWith('.pooler.supabase.com')) return connection
+  uri.searchParams.set('sslmode', 'verify-full')
+  if (!uri.searchParams.has('sslrootcert')) {
+    uri.searchParams.set('sslrootcert', fileURLToPath(new URL('./supabase-ca.crt', import.meta.url)))
+  }
+  return uri.href
+}
+
 export async function database(path?: string) {
   const url = process.env.DATABASE_URL
   if (!path && process.argv.includes('--production')) check(url, 'Cần DATABASE_URL khi triển khai.')
   const pool =
-    !path && url ? new pg.Pool({ connectionString: url, max: 5, connectionTimeoutMillis: 15000 }) : null
+    !path && url
+      ? new pg.Pool({ connectionString: postgresUrl(url), max: 5, connectionTimeoutMillis: 15000 })
+      : null
   pool?.on('error', (error) => console.error('PostgreSQL · kết nối rỗi bị ngắt:', error.name))
   const embedded = pool
     ? null

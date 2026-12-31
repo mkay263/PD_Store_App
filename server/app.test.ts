@@ -3,10 +3,28 @@ import assert from 'node:assert/strict'
 import { once } from 'node:events'
 import { setupPush, pushDelivery } from './push.ts'
 import { appFor } from './app.ts'
-import { database, addUser } from './db.ts'
+import { database, addUser, postgresUrl } from './db.ts'
+import { X509Certificate } from 'node:crypto'
+import pg from 'pg'
 import { member } from './work.ts'
 import { prepareStore } from './setup.ts'
 import { statuses, marks } from '../shared/model.ts'
+
+test('Session pooler Supabase dùng CA riêng và xác minh tên máy chủ', () => {
+  const local = 'postgresql://localhost/postgres'
+  assert.equal(postgresUrl(local), local)
+  const url =
+    'postgresql://postgres.project:test%40pass@aws-1-ap-southeast-1.pooler.supabase.com:5432/postgres?sslmode=verify-full'
+  const client = new pg.Client({ connectionString: postgresUrl(url) })
+  assert.equal(client.password, 'test@pass')
+  assert.equal(client.host, 'aws-1-ap-southeast-1.pooler.supabase.com')
+  // pg resolves URL certificate paths to a TLS options object at runtime.
+  const ssl: unknown = client.ssl
+  assert.ok(ssl && typeof ssl === 'object' && 'ca' in ssl && typeof ssl.ca === 'string')
+  assert.ok(!('rejectUnauthorized' in ssl) || ssl.rejectUnauthorized !== false)
+  assert.match(new X509Certificate(ssl.ca).subject, /Supabase Root/)
+  assert.equal(new URL(postgresUrl(url)).searchParams.get('sslmode'), 'verify-full')
+})
 
 test('PD Store · API và phân quyền PostgreSQL', async (t) => {
   const db = await database('memory://')

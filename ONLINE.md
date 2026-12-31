@@ -13,6 +13,8 @@
 postgresql://postgres.MA_DU_AN:MAT_KHAU_DA_MA_HOA@TEN_MAY_CHU_POOLER:5432/postgres?sslmode=verify-full
 ```
 
+Máy chủ dùng [CA công khai của Supabase](server/supabase-ca.crt) cho tên miền `*.pooler.supabase.com` và kiểm tra tên máy chủ bằng `verify-full`. Chứng thư lấy từ **Database → Settings → SSL configuration → Download certificate**. Khi nhà cung cấp đổi CA, đối chiếu chứng thư trên Dashboard và cập nhật tệp trong bản triển khai. Nếu cấu hình `sslrootcert` riêng, ứng dụng ưu tiên tệp được chỉ định.
+
 Giữ chuỗi này riêng để nhập vào Render. Ứng dụng kết nối PostgreSQL trực tiếp từ máy chủ bằng thư viện pg. Bạn có thể tắt Data API nếu dự án chỉ phục vụ PD Store. Giữ schema `pd` ngoài danh sách Exposed schemas. Tài khoản quản trị của cửa hàng được tạo ở bước 2, tách biệt với Supabase Authentication. [Quản lý quyền truy cập dữ liệu trên Supabase](https://supabase.com/docs/guides/database/secure-data)
 
 ## 2. Tạo dịch vụ web
