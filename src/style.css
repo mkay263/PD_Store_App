@@ -478,6 +478,15 @@ aside {
   flex-direction: column;
   gap: 20px;
 }
+.home-brand {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  justify-content: flex-start;
+}
+.home-logo img {
+  border-radius: 9px;
+}
 aside .brand {
   margin-left: 11px;
 }
@@ -589,9 +598,113 @@ dialog {
   font-size: 13px;
   color: var(--ink);
 }
-.filters input[type='search'] {
-  width: 265px;
-  flex: auto;
+.filters.report-filters,
+.filters.filter-grid,
+.filter-grid,
+.trade-period,
+.filter-search,
+.filter-actions {
+  display: grid;
+  gap: 12px;
+  align-items: end;
+  min-width: 0;
+}
+.filter-grid {
+  grid-template-columns: repeat(auto-fit, minmax(138px, 1fr));
+}
+.filters.report-filters {
+  grid-template-columns: minmax(180px, 1fr) auto auto;
+  margin-top: 0;
+  margin-bottom: 16px;
+}
+.filter-search:empty,
+.filter-actions:empty {
+  display: none;
+}
+.filter-search {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
+}
+.filter-search:has(.prominent),
+.report-filters .filter-grid {
+  grid-column: 1 / -1;
+}
+.trade-period,
+.filter-actions {
+  grid-auto-flow: column;
+}
+.trade-period {
+  grid-template-columns: repeat(2, minmax(130px, 1fr));
+}
+.filter-actions {
+  justify-self: end;
+}
+.filters .filter-actions button {
+  min-height: 44px;
+  padding: 8px 13px;
+  white-space: nowrap;
+}
+.filters select,
+.filter-grid > *,
+.trade-period > * {
+  width: 100%;
+  min-width: 0;
+}
+.search-box {
+  position: relative;
+}
+.search-box svg {
+  position: absolute;
+  left: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--muted);
+}
+.filters .search-box input[type='search'] {
+  width: 100%;
+  padding-left: 38px;
+}
+.filters .search-box input:focus {
+  border-color: var(--blue);
+}
+@media (max-width: 1180px) {
+  .filters.report-filters {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .report-filters:has(.trade-period) .filter-search {
+    grid-column: 1 / -1;
+  }
+}
+@media (max-width: 760px) {
+  .filters.report-filters {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+  .filter-grid,
+  .trade-period,
+  .filter-actions {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-auto-flow: row;
+    gap: 10px;
+  }
+  .filter-grid > :first-child:nth-last-child(odd),
+  .filter-actions > :only-child,
+  .filter-actions > :nth-child(3) {
+    grid-column: 1 / -1;
+  }
+  .filter-actions {
+    width: 100%;
+  }
+  .filters .filter-actions button {
+    padding-inline: 5px;
+    font-size: 13px;
+    gap: 6px;
+  }
+  .filters select,
+  .filters input:not([type='checkbox']) {
+    padding-inline: 9px;
+    min-width: 0;
+  }
+
 }
 .monthly-trades summary,
 .team-line {
@@ -827,17 +940,88 @@ th {
 .dark .device-incomplete {
   background-color: #493b1d;
 }
-.device-key {
-  display: inline-flex;
+.trade-summary-box {
+  display: flex;
   align-items: center;
-  gap: 6px;
-  font-size: 12px;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 12px;
 }
-.device-key i {
-  width: 15px;
-  height: 15px;
-  border: 1px solid #80808044;
-  border-radius: 4px;
+.trade-summary,
+.device-legend,
+.device-key {
+  display: flex;
+  align-items: center;
+}
+.trade-summary {
+  gap: 12px;
+}
+.trade-summary span {
+  color: var(--muted);
+  font-weight: 500;
+  border-right: 1px solid var(--line);
+  padding-right: 12px;
+}
+.trade-summary strong {
+  font-size: 17px;
+  letter-spacing: -0.4px;
+}
+.device-legend {
+  gap: 8px;
+}
+.device-key {
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 500;
+  color: #175c41;
+}
+.device-key.device-incomplete {
+  color: #83520c;
+}
+.dark .device-key.device-complete {
+  color: #a9efcb;
+}
+.dark .device-key.device-incomplete {
+  color: #ffe19b;
+}
+.device-key b {
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 760px) {
+  .trade-summary-box {
+    gap: 9px;
+    padding: 10px;
+  }
+  .trade-summary,
+  .device-legend {
+    width: 100%;
+    justify-content: space-between;
+  }
+  .trade-summary span {
+    border: none;
+    padding: 0;
+    font-size: 13px;
+  }
+  .trade-summary strong {
+    font-size: 15px;
+  }
+  .device-key {
+    flex: 1;
+    gap: 3px;
+    padding: 8px;
+    font-size: clamp(10px, 3vw, 12px);
+  }
+  .device-key b {
+    font-size: 13px;
+  }
+  .panel:has(.report-filters) {
+    padding: 13px;
+  }
 }
 .empty {
   text-align: center;
@@ -966,6 +1150,13 @@ dd {
   body:has(.shell) {
     overflow: hidden;
     overscroll-behavior: none;
+  }
+  aside nav button.desktop-nav {
+    display: none;
+  }
+  .home-logo {
+    width: 32px;
+    margin-inline: 2px 5px;
   }
   .shell {
     display: block;

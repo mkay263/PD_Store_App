@@ -98,6 +98,7 @@ try {
   await p.waitForSelector('[name=login]')
   assert.equal(await a.getByRole('button', { name: 'Vào làm' }).count(), 0)
   await a.getByText('Báo cáo hoạt động').waitFor()
+  assert.equal(await a.locator('nav button').filter({ hasText: 'Cài đặt' }).count(), 0)
   assert.equal(await a.locator('.team-attendance').count(), 0)
   await a.locator('article .activity').filter({ hasText: 'Minh Khôi' }).first().click()
   assert.equal(await a.locator('dialog [name=name]').inputValue(), 'Nguyễn Hoàng Minh Khôi')
@@ -150,6 +151,8 @@ try {
   assert.equal(await calendar.locator('.current-day').count(), 0)
   assert.ok(await calendar.locator('.absent').filter({ hasText: '×' }).count() > 0)
   await p.getByLabel('Tháng sau').click()
+  await a.locator('aside .home-brand').click()
+  await a.locator('header h2').filter({ hasText: 'Tổng quan' }).waitFor()
   await a.locator('nav button').filter({ hasText: 'Chấm công' }).first().click()
   const team = a.locator('.team-attendance')
   const presentStaff = team.locator('.team-line').filter({ hasText: 'Đi làm' }).filter({ hasText: 'Minh Khôi' })
@@ -176,7 +179,12 @@ try {
     await checkDock()
     if (label === 'Thêm') {
       await p.locator('aside.open').waitFor()
-      await p.locator('.shade').click()
+      const visibleMenu = await p.locator('aside.open nav button:visible').allTextContents()
+      assert.ok(visibleMenu.length > 0)
+      assert.ok(!visibleMenu.some((text) => /Tổng quan|Chấm công|Bán hàng|Thu mua|Sửa chữa|Thông báo|Tài khoản|Cài đặt/.test(text)))
+      await p.locator('.home-brand').click()
+      await p.locator('aside.open').waitFor({ state: 'hidden' })
+      await p.locator('header h2').filter({ hasText: 'Tổng quan' }).waitFor()
     } else if (label === 'Sửa chữa') {
       await p.getByRole('alert').waitFor()
     } else {

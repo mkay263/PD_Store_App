@@ -4,6 +4,7 @@ import {
   LockKeyhole,
   Plus,
   FileDown,
+  Search,
   ChevronLeft,
   ChevronRight,
   ShoppingBag,
@@ -383,28 +384,27 @@ function useFilter(s: Snapshot, initial: string, personal = false) {
   }
 }
 function range(f: ReturnType<typeof useFilter>) {
+  const now = today()
+  const periods = {
+    today: now,
+    month: now.slice(0, 7) + '-01',
+    year: now.slice(0, 4) + '-01-01',
+    all: '',
+  }
+  const selected = Object.entries(periods).find(([key, start]) =>
+    f.start === start && f.end === (key === 'all' ? '' : now)
+  )?.[0]
   return (
     <select
       aria-label="Khoảng thời gian"
-      value=""
+      value={selected || ''}
       onChange={(e) => {
-        const d = today()
-        const v = e.target.value
-        f.from(
-          v === 'month'
-            ? d.slice(0, 7) + '-01'
-            : v === 'year'
-              ? d.slice(0, 4) + '-01-01'
-              : v === 'today'
-                ? d
-                : '',
-        )
-        f.to(v === 'all' ? '' : d)
+        const key = e.target.value as keyof typeof periods
+        f.from(periods[key])
+        f.to(key === 'all' ? '' : now)
       }}
     >
-      <option disabled value="">
-        Khoảng thời gian
-      </option>
+      <option disabled value="">Tùy chọn ngày</option>
       <option value="today">Hôm nay</option>
       <option value="month">Tháng này</option>
       <option value="year">Năm nay</option>
@@ -567,57 +567,68 @@ export function Report({
       r.confirmed ? 'Có' : 'Không',
     ])
   }
+  const device = !!fields[k] && k !== 'marketing_tasks'
+  const complete = device ? list.filter(isDeviceComplete).length : 0
   return (
     <div className="panel">
-      <div className="filters">
-        {page === 'reports' && (
-          <select
-            className="prominent"
-            value={key}
-            onChange={(e) => {
-              set(e.target.value)
-              f.filter('')
-              f.search('')
-            }}
-          >
-            {Object.entries(reports).map(([v, label]) => (
-              <option key={v} value={v}>
-                {label}
-              </option>
-            ))}
-          </select>
-        )}
-        {fields[k] && (
-          <input
-            placeholder={k === 'marketing_tasks' ? 'Tìm công việc…' : 'Tìm mã, tên máy, IMEI / Serial…'}
-            type="search"
-            value={f.query}
-            onChange={(e) => f.search(e.target.value)}
-          />
-        )}
+      <div className="filters report-filters">
+        <div className="filter-search">
+          {page === 'reports' && (
+            <select
+              aria-label="Loại báo cáo"
+              className="prominent"
+              value={key}
+              onChange={(e) => {
+                set(e.target.value)
+                f.filter('')
+                f.search('')
+              }}
+            >
+              {Object.entries(reports).map(([v, label]) => (
+                <option key={v} value={v}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          )}
+          {fields[k] && (
+            <div className="search-box">
+              <Search />
+              <input
+                aria-label="Tìm kiếm"
+                placeholder={k === 'marketing_tasks' ? 'Tìm công việc…' : 'Tìm mã, tên máy, IMEI / Serial…'}
+                type="search"
+                value={f.query}
+                onChange={(e) => f.search(e.target.value)}
+              />
+            </div>
+          )}
+        </div>
         {page !== 'repair_orders' && (
-          <>
+          <div className={personal ? 'trade-period' : 'filter-grid'}>
             {!personal && key !== 'staff' && range(f)}
             {f.filters}
-          </>
+            {key === 'staff' && f.options(states)}
+            {k === 'marketing_tasks' && f.options(fields[k].status.type as string[])}
+          </div>
         )}
-        {key === 'staff' && f.options(states)}
-        {k === 'marketing_tasks' && f.options(fields[k].status.type as string[])}
-        {personal && f.month !== f.currentMonth ? (
-          <>
-            <button onClick={() => f.setMonth('')}>Tháng này</button>
-            <button className="primary" onClick={() => {
-              f.setMonth('')
-              go(page + '/new')
-            }}>
-              <Plus /> Tạo phiếu tháng này
-            </button>
-          </>
-        ) : addButton}
-        {isAdmin(s) && exportButton(reports[key as keyof typeof reports], exportHead ?? head, exportRows ?? rows)}
+        <div className="filter-actions">
+          {personal && f.month !== f.currentMonth ? (
+            <>
+              <button className="month-now" onClick={() => f.setMonth('')}>Tháng này</button>
+              <button className="primary" onClick={() => {
+                f.setMonth('')
+                go(page + '/new')
+              }}>
+                <Plus /> Tạo tháng này
+              </button>
+            </>
+          ) : addButton}
+          {isAdmin(s) && exportButton(reports[key as keyof typeof reports], exportHead ?? head, exportRows ?? rows)}
+        </div>
       </div>
       {fields[k] && (
-        <div className="row wrap totals">
+        <div className={device ? 'totals trade-summary-box' : 'row wrap totals'}>
           {k === 'marketing_tasks' ? (
             <>
               {count(list, 'views')} lượt xem · {count(list, 'interactions')} tương tác ·{' '}
@@ -625,9 +636,14 @@ export function Report({
             </>
           ) : (
             <>
-              {count(list, 'qty')} máy · {money(sum(list))}
-              <span className="device-key"><i className="device-complete" />Đủ thông tin</span>
-              <span className="device-key"><i className="device-incomplete" />Thiếu thông tin</span>
+              <div className="trade-summary">
+                <span>{count(list, 'qty')} máy</span>
+                <strong>{money(sum(list))}</strong>
+              </div>
+              <div className="device-legend">
+                <span className="device-key device-complete">Đủ thông tin <b>{complete}</b></span>
+                <span className="device-key device-incomplete">Thiếu thông tin <b>{list.length - complete}</b></span>
+              </div>
             </>
           )}
         </div>
@@ -926,7 +942,7 @@ export function Dashboard({ s, go, today, send }: Timed) {
         </>
       )}
       {admin && <h2>Báo cáo hoạt động</h2>}
-      <div className="filters">
+      <div className="filters filter-grid">
         {range(f)}
         {f.filters}
       </div>

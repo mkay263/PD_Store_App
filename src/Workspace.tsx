@@ -2,7 +2,6 @@ import React, { useState, useEffect } from 'react'
 import {
   LayoutDashboard,
   Users,
-  Settings,
   ClipboardCheck,
   ShoppingBag,
   Store,
@@ -59,7 +58,6 @@ const pages = {
   logs: 'Nhật ký',
   trash: 'Thùng rác',
   account: 'Tài khoản',
-  settings: 'Cài đặt',
 }
 const icons = {
   home: LayoutDashboard,
@@ -75,9 +73,9 @@ const icons = {
   logs: History,
   trash: Trash2,
   account: UserRound,
-  settings: Settings,
 }
 type Page = keyof typeof pages
+const dockPages: Page[] = ['home', 'attendance', 'sales', 'purchases', 'repair_orders']
 export type Go = (target: string) => void
 export type Send = (action: string, values?: any, message?: string) => Promise<boolean>
 type Popup = { day?: string; kind: string; id?: number; edit?: boolean }
@@ -156,7 +154,7 @@ export function Workspace(s: Snapshot & { reload: () => Promise<void> }) {
     return () => navigator.serviceWorker?.removeEventListener('message', handle)
   }, [me.forced])
   const menu = (Object.keys(pages) as Page[]).filter(
-    (k) => admin || !['staff', 'requests', 'reports', 'logs', 'settings', 'trash'].includes(k),
+    (k) => admin || !['staff', 'requests', 'reports', 'logs', 'trash'].includes(k),
   )
   function close() {
     show(undefined)
@@ -214,7 +212,6 @@ export function Workspace(s: Snapshot & { reload: () => Promise<void> }) {
   const current = records?.find((r) => r.kind === kind && r.id === popup?.id)
   const a = attendance?.find((r) => r.id === popup?.id)
   const p = people?.find((r) => r.id === popup?.id)
-  const sh = shifts?.find((r) => r.id === popup?.id)
   const name = (id: number) => shortName(people.find((p) => p.id === id)?.name || 'Đã xóa')
   function archive(k: string, id: number, value = true) {
     arm({ kind: k, id, value })
@@ -257,29 +254,34 @@ export function Workspace(s: Snapshot & { reload: () => Promise<void> }) {
   const contact = contactFor(me, page)
   const add =
     (kinds.includes(page as Kind) && !contact) ||
-    (admin && ['staff', 'settings'].includes(page))
+    (admin && page === 'staff')
   const addButton = add && (
     <button className="primary" onClick={() => go(page + '/new')}>
       <Plus />
-      {page === 'staff'
-        ? 'Thêm nhân viên'
-          : page === 'settings'
-            ? 'Thêm ca'
-            : 'Tạo mới'}
+      {page === 'staff' ? 'Thêm nhân viên' : 'Tạo mới'}
     </button>
   )
   return (
     <div className="shell" aria-busy={busy}>
       {open && <div className="shade" onClick={() => drawer(false)} />}
       <aside className={open ? 'open' : ''}>
-        <Brand />
+        <button className="home-brand" aria-label="Về tổng quan" onClick={() => go('home')}>
+          <Brand />
+        </button>
         <nav>
           {menu.map((k) => {
             const Icon = icons[k]
             const count =
               k === 'notifications' ? unread : k === 'requests' ? waiting : k === 'staff' ? pending : 0
             return (
-              <button key={k} className={page === k ? 'selected' : ''} onClick={() => go(k)}>
+              <button
+                key={k}
+                className={[
+                  page === k && 'selected',
+                  (dockPages.includes(k) || k === 'notifications' || k === 'account') && 'desktop-nav',
+                ].filter(Boolean).join(' ')}
+                onClick={() => go(k)}
+              >
                 <Icon />
                 {pages[k]}
                 {!!count && <em>{count}</em>}
@@ -293,6 +295,9 @@ export function Workspace(s: Snapshot & { reload: () => Promise<void> }) {
         <header className="top">
           <button title="Menu" className="icon mobile" onClick={() => drawer(true)}>
             <Menu />
+          </button>
+          <button className="icon mobile home-logo" aria-label="Về tổng quan" onClick={() => go('home')}>
+            <img src="/icon-180.png" alt="" width="32" height="32" />
           </button>
           <h2>{pages[page]}</h2>
           <div className="row">
@@ -413,21 +418,6 @@ export function Workspace(s: Snapshot & { reload: () => Promise<void> }) {
               {account}
             </div>
           )}
-          {page === 'settings' && (
-            <div className="panel">
-              <div className="row between">
-                <h2>Ca làm việc</h2>
-                {addButton}
-              </div>
-              {shifts.map((t) => (
-                <div className="entry" key={t.id}>
-                  <strong>{t.name}</strong>
-                  {t.start.slice(0, 5)} – {t.finish.slice(0, 5)}
-                  <button onClick={() => go('settings/' + t.id)}>Sửa ca</button>
-                </div>
-              ))}
-            </div>
-          )}
           {page === 'trash' && (
             <div className="panel">
               {[
@@ -461,7 +451,7 @@ export function Workspace(s: Snapshot & { reload: () => Promise<void> }) {
           )}
         </article>
         <div className="dock">
-          {(['home', 'attendance', 'sales', 'purchases', 'repair_orders'] as Page[]).map((k) => {
+          {dockPages.map((k) => {
             const Icon = icons[k]
             return (
               <button className={page === k ? 'selected' : ''} key={k} onClick={() => go(k)}>
@@ -470,7 +460,7 @@ export function Workspace(s: Snapshot & { reload: () => Promise<void> }) {
               </button>
             )
           })}
-          <button onClick={() => drawer(true)}>
+          <button className={open || !dockPages.includes(page) ? 'selected' : ''} onClick={() => drawer(true)}>
             <Menu />
             Thêm
           </button>
@@ -485,15 +475,13 @@ export function Workspace(s: Snapshot & { reload: () => Promise<void> }) {
                 : 'Khôi phục dữ liệu?'
               : page === 'staff'
                 ? (p ? shortName(p.name) : 'Thêm nhân viên')
-                : page === 'settings'
-                  ? 'Thiết lập ca'
-                  : page === 'attendance'
-                    ? admin
-                      ? 'Cập nhật công'
-                      : 'Yêu cầu điều chỉnh'
-                    : current
-                      ? code(kind, current.id)
-                      : 'Thêm · ' + pages[page]
+                : page === 'attendance'
+                  ? admin
+                    ? 'Cập nhật công'
+                    : 'Yêu cầu điều chỉnh'
+                  : current
+                    ? code(kind, current.id)
+                    : 'Thêm · ' + pages[page]
           }
           close={close}
         >
@@ -516,14 +504,10 @@ export function Workspace(s: Snapshot & { reload: () => Promise<void> }) {
               ? p
               : page === 'attendance'
                 ? a
-                : page === 'settings'
-                  ? sh
-                  : current && !current.deleted) ? (
+                : current && !current.deleted) ? (
             <p>Bản ghi không còn khả dụng.</p>
           ) : page === 'staff' ? (
             <Employee {...{ p, send, shifts, archive }} />
-          ) : page === 'settings' ? (
-            <ShiftForm {...{ sh, send }} />
           ) : page === 'attendance' ? (
             <Correction {...{ s, a, send, archive, day: popup?.day }} />
           ) : (
@@ -772,29 +756,5 @@ function Employee({
         </form>
       )}
     </>
-  )
-}
-function ShiftForm({ sh, send }: { sh?: Shift; send: Send }) {
-  return (
-    <form
-      onSubmit={(e) => {
-        e.preventDefault()
-        void send('shift', { id: sh?.id, ...Object.fromEntries(new FormData(e.currentTarget)) })
-      }}
-    >
-      <label>
-        Tên ca
-        <input name="name" defaultValue={sh?.name} required />
-      </label>
-      <label>
-        Vào làm
-        <input type="time" name="start" required defaultValue={sh?.start.slice(0, 5)} />
-      </label>
-      <label>
-        Tan làm
-        <input type="time" name="finish" required defaultValue={sh?.finish.slice(0, 5)} />
-      </label>
-      <button className="primary">Lưu ca</button>
-    </form>
   )
 }
