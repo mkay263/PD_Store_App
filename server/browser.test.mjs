@@ -123,8 +123,32 @@ try {
   await presentStaff.waitFor()
   assert.equal(await team.getByLabel('Tháng sau').isDisabled(), true)
   assert.equal(await a.getByRole('button', { name: 'Vào làm' }).count(), 0)
-  await p.locator('.dock button').filter({ hasText: 'Thu mua' }).click()
-  await p.locator('input[type=month]').waitFor()
+  async function checkDock() {
+    const metrics = await p.evaluate(() => {
+      const dock = document.querySelector('.dock').getBoundingClientRect()
+      const article = document.querySelector('article').getBoundingClientRect()
+      return [dock.bottom - innerHeight, article.bottom - dock.top, scrollY]
+    })
+    assert.deepEqual(metrics, [0, 0, 0])
+  }
+  await p.setViewportSize({ width: 393, height: 852 })
+  for (const label of ['Bán hàng', 'Thu mua', 'Sửa chữa', 'Thêm']) {
+    await p.locator('.dock button').filter({ hasText: label }).click()
+    await checkDock()
+    if (label === 'Thêm') {
+      await p.locator('aside.open').waitFor()
+      await p.locator('.shade').click()
+    } else if (label === 'Sửa chữa') {
+      await p.getByRole('alert').waitFor()
+    } else {
+      await p.getByLabel('Tháng giao dịch').waitFor()
+      await p.locator('article input[type=search]').focus()
+      await p.setViewportSize({ width: 393, height: 520 })
+      await p.locator('article input[type=search]').blur()
+      await p.setViewportSize({ width: 393, height: 852 })
+      await checkDock()
+    }
+  }
   for (const [label, message] of [['Sửa chữa', 'Liên hệ kĩ thuật'], ['Quảng cáo', 'Liên hệ Marketing']]) {
     await p.locator('.dock button').first().click()
     await p.locator('.quick button').filter({ hasText: label }).click()
@@ -178,17 +202,20 @@ try {
   const ownRow = p.locator('tbody tr').filter({ hasText: imei })
   await adminRow.filter({ hasText: 'Chưa chọn' }).waitFor()
   await a.locator('nav button').filter({ hasText: 'Bán hàng' }).first().click()
-  await a.locator('input[type=month]').waitFor()
+  await a.getByLabel('Tháng giao dịch').waitFor()
   await a.locator('.monthly-trades summary').filter({ hasText: 'Đăng ký mới' }).waitFor()
   await adminRow.filter({ hasText: today.split('-').reverse().join('/') }).waitFor()
-  await a.locator('input[type=month]').fill('2020-01')
+  await a.getByLabel('Năm giao dịch').selectOption('2020')
+  await a.getByLabel('Tháng giao dịch').selectOption({ label: 'Tháng 1' })
   await adminRow.waitFor({ state: 'hidden' })
   await a.locator('nav button').filter({ hasText: 'Báo cáo' }).first().click()
   await adminRow.filter({ hasText: 'Chưa chọn' }).waitFor()
   assert.match(await adminRow.getAttribute('class'), /device-incomplete/)
-  const period = p.locator('input[type=month]')
-  assert.equal(await period.inputValue(), today.slice(0, 7))
-  await period.fill('2020-01')
+  const period = p.getByLabel('Tháng giao dịch')
+  assert.equal(await period.inputValue(), today.slice(5, 7))
+  assert.equal(await period.locator('option:checked').innerText(), 'Tháng ' + Number(today.slice(5, 7)))
+  await p.getByLabel('Năm giao dịch').selectOption('2020')
+  await period.selectOption({ label: 'Tháng 1' })
   await ownRow.waitFor({ state: 'hidden' })
   await p.getByRole('button', { name: 'Tháng này', exact: true }).click()
   await ownRow.click()

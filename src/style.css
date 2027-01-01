@@ -952,8 +952,27 @@ dd {
   }
 }
 @media (max-width: 900px) {
+  /* Keep the dock in the layout when iOS resizes the viewport or restores keyboard focus. */
+  html:has(.shell),
+  body:has(.shell) {
+    overflow: hidden;
+    overscroll-behavior: none;
+  }
   .shell {
     display: block;
+  }
+  .shell > main {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    grid-template-columns: minmax(0, 1fr);
+    height: 100vh;
+    height: 100dvh;
+    overflow: hidden;
+  }
+  .shell > main > article {
+    width: 100%;
+    overflow: auto;
+    overscroll-behavior-y: contain;
   }
   aside {
     position: fixed;
@@ -975,10 +994,7 @@ dd {
     display: flex;
   }
   .dock {
-    position: fixed;
-    bottom: 0;
-    left: 0;
-    right: 0;
+    position: relative;
     z-index: 2;
     background: var(--paper);
     padding: 4px 4px max(4px, env(safe-area-inset-bottom));
@@ -999,7 +1015,7 @@ dd {
     font-size: 17px;
   }
   article {
-    padding: 18px 15px 98px;
+    padding: 18px 15px;
   }
   .toast {
     bottom: 90px;
@@ -1242,7 +1258,7 @@ select {
     text-overflow: ellipsis;
   }
   article {
-    padding: 16px calc(13px + env(safe-area-inset-right)) calc(96px + env(safe-area-inset-bottom))
+    padding: 16px calc(13px + env(safe-area-inset-right)) 16px
       calc(13px + env(safe-area-inset-left));
   }
   aside {

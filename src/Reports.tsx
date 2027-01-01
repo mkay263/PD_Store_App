@@ -228,6 +228,49 @@ function display(s: Snapshot, kind: Kind, k: string, v: string | number) {
     return dateVN(String(v)) + ' ' + String(v).slice(11, 16)
   return v
 }
+function TradeMonth({ s, month, currentMonth, setMonth }: {
+  s: Snapshot
+  month: string
+  currentMonth: string
+  setMonth: (month: string) => void
+}) {
+  const [year, number] = month.split('-')
+  const currentYear = Number(currentMonth.slice(0, 4))
+  const firstYear = s.records.reduce((first, r) => {
+    if (!personalTrade(r.kind) || r.deleted) return first
+    const created = Number(String(r.data.at).slice(0, 4))
+    return created > 0 && created < first ? created : first
+  }, currentYear - 9)
+  function change(value: string) {
+    setMonth(value >= currentMonth ? '' : value)
+  }
+  return (
+    <>
+      <label>
+        Tháng giao dịch
+        <select value={number} onChange={(e) => change(year + '-' + e.target.value)}>
+          {Array.from({ length: 12 }, (_, i) => {
+            const value = String(i + 1).padStart(2, '0')
+            return (
+              <option key={value} value={value} disabled={year + '-' + value > currentMonth}>
+                Tháng {i + 1}
+              </option>
+            )
+          })}
+        </select>
+      </label>
+      <label>
+        Năm giao dịch
+        <select value={year} onChange={(e) => change(e.target.value + '-' + number)}>
+          {Array.from({ length: currentYear - firstYear + 1 }, (_, i) => (
+            <option key={i} value={currentYear - i}>Năm {currentYear - i}</option>
+          ))}
+        </select>
+      </label>
+    </>
+  )
+}
+
 function useFilter(s: Snapshot, initial: string, personal = false) {
   const [start, from] = useState(initial),
     [end, to] = useState(initial ? today() : ''),
@@ -248,15 +291,7 @@ function useFilter(s: Snapshot, initial: string, personal = false) {
     )
   }
   const filters = personal ? (
-    <label>
-      Tháng giao dịch
-      <input
-        type="month"
-        value={month}
-        max={currentMonth}
-        onChange={(e) => setMonth(e.target.value === currentMonth ? '' : e.target.value)}
-      />
-    </label>
+    <TradeMonth {...{ s, month, currentMonth, setMonth }} />
   ) : (
     <>
       <label>
