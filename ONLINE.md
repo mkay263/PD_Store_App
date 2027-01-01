@@ -40,28 +40,28 @@ Sau lần đăng nhập thành công, vào **Environment** của dịch vụ, x�
 
 **Khôi phục Admin.** Khi còn đăng nhập, vào **Tài khoản → Khôi phục mật khẩu Admin**, xác nhận mật khẩu hiện tại và tạo mã. Cất mã riêng trong trình quản lý mật khẩu. Tạo lại mã sẽ vô hiệu mã trước đó. Khi quên mật khẩu, chọn **Quên mật khẩu? → Admin có mã khôi phục**, nhập tài khoản, mã và mật khẩu mới. Dùng mã thành công sẽ đăng xuất mọi phiên của Admin đó. Đăng nhập lại và tạo mã dự phòng mới.
 
-**Thông tin cá nhân.** Admin và nhân viên vào **Tài khoản** để sửa họ tên, điện thoại và ảnh đại diện của mình. Xác nhận bằng mật khẩu hiện tại. Quyền, bộ phận và ca làm do Admin quản lý.
+**Thông tin cá nhân.** Admin và nhân viên vào **Tài khoản** để sửa họ tên, điện thoại và ảnh đại diện của mình. Xác nhận bằng mật khẩu hiện tại. Quyền và bộ phận do Admin quản lý.
 
 ## 3. Cài PD Store trên iPhone
 
 1. Dùng Safari mở đúng tên miền HTTPS chính thức. Chọn **Chia sẻ → Thêm vào Màn hình chính**. Nếu có tùy chọn **Mở dưới dạng ứng dụng web**, hãy bật rồi chọn **Thêm**.
 2. Mở **PD Store** từ biểu tượng màu xanh trên màn hình chính. Đăng nhập trong cửa sổ này. Trên máy cá nhân, chọn **Ghi nhớ đăng nhập** để giữ phiên tối đa 30 ngày. Bỏ chọn nếu dùng chung máy. Phiên mặc định kéo dài 12 giờ. Khi bàn giao điện thoại, đăng xuất để ngắt phiên và đăng ký nhận thông báo của tài khoản trên máy.
-3. Với iOS 16.4 trở lên, trong ứng dụng vừa cài, nhấn biểu tượng chuông → **Bật thông báo trên máy này** → **Cho phép**. Nhấn **Gửi thử**, chuyển sang màn hình chính, kiểm tra thông báo và chạm vào để về hộp thư. Mỗi người chủ động cho phép trên từng thiết bị. Khi đã cấp quyền, Admin nhận sự kiện từ nhân viên, nhân viên nhận phản hồi và cập nhật được giao. Mọi thông báo có thể hiển thị tên người gửi và nội dung như trong hộp thư trên màn hình khóa, bao gồm cả yêu cầu mật khẩu và giá máy. Nút **Gửi thử** dùng phiếu minh họa có nhãn [Thử].
-4. Tạo phiếu bằng dữ liệu chữ và số. Mở lại phiếu để kiểm tra thông tin đã lưu. Với phiếu từng có ảnh, tài khoản có quyền vẫn xem được ảnh cũ trong phần chi tiết.
+3. Với iOS 16.4 trở lên, trong ứng dụng vừa cài, nhấn biểu tượng chuông → **Bật thông báo trên máy này** → **Cho phép**. Nhấn **Gửi thử**, chuyển sang màn hình chính, kiểm tra thông báo và chạm vào để về hộp thư. Mỗi người chủ động cho phép trên từng thiết bị. Khi đã cấp quyền, Admin nhận sự kiện từ nhân viên, nhân viên nhận phản hồi và cập nhật được giao. Mọi thông báo có thể hiển thị tên người gửi và nội dung như trong hộp thư trên màn hình khóa, bao gồm cả yêu cầu mật khẩu và giá máy. Nút **Gửi thử** dùng đơn minh họa có nhãn [Thử].
+4. Tạo đơn bằng dữ liệu chữ và số. Mở lại đơn để kiểm tra thông tin đã lưu. Với đơn từng có ảnh, tài khoản có quyền vẫn xem được ảnh cũ trong phần chi tiết.
 5. Nếu gặp cảnh báo mất mạng, giữ nguyên biểu mẫu, kết nối lại rồi kiểm tra danh sách trước khi gửi lại. Nếu mất mạng sau khi bấm lưu, giao dịch có thể đã đến máy chủ. Ứng dụng chỉ báo thành công khi đã nhận phản hồi API. Service Worker hiển thị trang nhắc kết nối lại khi mở ứng dụng lúc ngoại tuyến.
 
 Máy chủ tự tạo cặp khóa VAPID ở lần khởi động đầu. Khóa nằm trong schema riêng của Supabase. Giữ nguyên cơ sở dữ liệu khi cập nhật phiên bản. Render cung cấp `RENDER_EXTERNAL_URL` cho tên miền mặc định. Nếu đổi tên miền, đặt `APP_ORIGIN` bằng địa chỉ HTTPS mới rồi cài lại ứng dụng và bật thông báo trên tên miền đó.
 
 ### Cập nhật ứng dụng trên điện thoại
 
-Giữ nguyên biểu tượng PD Store nếu vẫn dùng cùng địa chỉ HTTPS. Sau lần triển khai đầu tiên có tính năng tự cập nhật, hãy lưu xong phiếu, đóng hẳn cửa sổ PD Store trong màn hình đa nhiệm rồi mở lại từ biểu tượng cũ để nhận tính năng này.
+Giữ nguyên biểu tượng PD Store nếu vẫn dùng cùng địa chỉ HTTPS. Sau lần triển khai đầu tiên có tính năng tự cập nhật, hãy lưu xong đơn, đóng hẳn cửa sổ PD Store trong màn hình đa nhiệm rồi mở lại từ biểu tượng cũ để nhận tính năng này.
 
 Từ lần sau, khi Render báo **Live**, PD Store kiểm tra giao diện mới khi bạn quay lại ứng dụng, khi có mạng trở lại và mỗi 5 phút khi đang mở. Nếu đang mở hộp thoại, nhập biểu mẫu hoặc lưu dữ liệu, hãy hoàn tất thao tác rồi chuyển ra màn hình chính và mở lại PD Store để kiểm tra ngay.
 
 ## 4. Đưa nhân viên vào sử dụng
 
 1. Gửi cho nhân viên **đường dẫn HTTPS của Render**. Mỗi người mở bằng Safari hoặc Chrome, chọn **Đăng ký**, điền thông tin và gửi.
-2. Admin vào **Nhân viên**, mở từng người đang chờ duyệt. Đối chiếu họ tên, điện thoại, chọn bộ phận, ca và trạng thái **Đang hoạt động**, rồi lưu. Với kỹ thuật viên cần cập nhật tiến độ, bật quyền cập nhật phiếu được giao.
+2. Admin vào **Nhân viên**, mở từng người đang chờ duyệt. Đối chiếu họ tên, điện thoại, chọn bộ phận và trạng thái **Đang hoạt động**, rồi lưu. Với kỹ thuật viên cần cập nhật tiến độ, bật quyền cập nhật đơn được giao.
 3. Nhân viên đăng nhập bằng tên hoặc số điện thoại đã đăng ký. Kiểm tra **Vào làm** trên điện thoại nhân viên và mở **Chấm công** trên điện thoại quản lý để đối chiếu. Kiểm tra một giao dịch, phê duyệt và báo cáo trước khi vận hành.
 4. Có thể đặt biểu tượng trên màn hình chính. Trên **iPhone**, dùng Safari → Chia sẻ → Thêm vào MH chính. Trên **Android**, dùng Chrome → ⋮ → Thêm vào màn hình chính → Tạo lối tắt. Nếu đang mở trong Zalo, chọn mở bằng trình duyệt ngoài. [Hướng dẫn iPhone](https://support.apple.com/guide/iphone/bookmark-a-website-iph42ab2f3a7/ios) · [Hướng dẫn Android](https://support.google.com/chrome/answer/15085120?hl=vi&co=GENIE.Platform%3DAndroid)
 

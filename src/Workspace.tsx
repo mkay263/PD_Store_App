@@ -43,7 +43,6 @@ import {
   type Kind,
   type RecordData,
   type Attendance,
-  type Shift,
   type Change,
 } from '../shared/model'
 import { WorkForm, Report, TeamAttendance, Calendar, Correction, Dashboard } from './Reports'
@@ -127,7 +126,7 @@ export function Activities({
   )
 }
 export function Workspace(s: Snapshot & { reload: () => Promise<void> }) {
-  const { me, people, records, requests, attendance, notifications, shifts, logs, reload } = s
+  const { me, people, records, requests, attendance, notifications, logs, reload } = s
   const [page, nav] = useState<Page>('home')
   const [open, drawer] = useState(false)
   const [popup, show] = useState<Popup>()
@@ -507,7 +506,7 @@ export function Workspace(s: Snapshot & { reload: () => Promise<void> }) {
                 : current && !current.deleted) ? (
             <p>Bản ghi không còn khả dụng.</p>
           ) : page === 'staff' ? (
-            <Employee {...{ p, send, shifts, archive }} />
+            <Employee {...{ p, send, archive }} />
           ) : page === 'attendance' ? (
             <Correction {...{ s, a, send, archive, day: popup?.day }} />
           ) : (
@@ -657,12 +656,10 @@ function Staff({ people, go, addButton }: { people: Profile[]; go: Go; addButton
 function Employee({
   p,
   send,
-  shifts,
   archive,
 }: {
   p?: Profile
   send: Send
-  shifts: Shift[]
   archive: (kind: string, id: number) => void
 }) {
   const [dept, set] = useState(p?.dept || departments[0])
@@ -676,7 +673,6 @@ function Employee({
             ? send('profile', {
                 ...f,
                 id: p.id,
-                shift: Number(f.shift),
                 tech: !!p.tech,
                 state: Number(f.state),
               })
@@ -722,16 +718,6 @@ function Employee({
                 {states.map((d, i) => (
                   <option value={i} key={d}>
                     {d}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              Ca làm việc
-              <select name="shift" defaultValue={p.shift}>
-                {shifts.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.name}
                   </option>
                 ))}
               </select>

@@ -97,7 +97,7 @@ export function PushSettings() {
   return (
     <section className="push">
       <h3>Thông báo trên thiết bị</h3>
-      {supported && <p>Tên nhân viên, mã phiếu, tên máy và giá có thể hiện trên màn hình khóa.</p>}
+      {supported && <p>Tên nhân viên, mã đơn, tên máy và giá có thể hiện trên màn hình khóa.</p>}
       {supported ? (
         <>
           <button

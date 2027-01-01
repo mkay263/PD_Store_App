@@ -8,13 +8,11 @@ grant usage on schema pd to pd_member;
 create function actor() returns int language sql stable as $$select nullif(current_setting('pd.uid',true),'')::int$$;
 create table departments(name text primary key);
 insert into departments values ('Bán hàng'),('Kỹ thuật'),('Marketing');
-create table work_shifts(id serial primary key,name text not null,start time not null,finish time not null,check(start<finish));
-insert into work_shifts(name,start,finish) values('Ca hành chính','08:00','17:00');
 create table profiles(
  id serial primary key,name text not null,username text unique not null,phone text unique not null,
  password text not null,dept text references departments,role text not null default 'employee' check(role in ('employee','admin')),
  state int not null default 0 check(state in (0,1,2)),forced boolean default false,tech boolean default false,avatar text,
- shift int default 1 references work_shifts, deleted boolean default false
+ deleted boolean default false
 );
 create function manager() returns boolean language sql stable security definer set search_path=pd,pg_catalog as $$
  select exists(select from profiles where id=actor() and role='admin' and state=1 and not deleted)
@@ -25,7 +23,7 @@ $$;
 create table sessions(token text primary key,owner int references profiles,expires timestamptz not null,created_at timestamptz default now(),updated_at timestamptz default now(),created_by int default actor());
 create index session_owner on sessions(owner);
 create table attendance(id serial primary key,owner int not null references profiles,day date not null,
- start time,finish time,mark text not null,shift text,note text default '',deleted boolean default false,
+ start time,finish time,mark text not null,note text default '',deleted boolean default false,
  check(finish is null or (start is not null and finish>start)));
 create unique index single_day on attendance(owner,day) where not deleted;
 create table sales(id serial primary key,owner int not null references profiles,data jsonb not null,confirmed boolean default false,deleted boolean default false,version int default 1);
@@ -60,7 +58,7 @@ end $$;
 do $$
 declare t text;
 begin
- foreach t in array array['profiles','work_shifts','departments','settings','sales','purchases','marketing_tasks','repair_orders','repair_updates','attendance','private_details','requests','notifications','audit_logs'] loop
+ foreach t in array array['profiles','departments','settings','sales','purchases','marketing_tasks','repair_orders','repair_updates','attendance','private_details','requests','notifications','audit_logs'] loop
  execute format('alter table %I add created_at timestamptz default now(), add updated_at timestamptz default now(), add created_by int default actor()',t);
  execute format('create trigger stamp before update on %I for each row execute function stamp()',t);
  execute format('alter table %I enable row level security',t);
@@ -82,10 +80,9 @@ create policy submit_request on requests for insert to pd_member with check(owne
 create policy inbox on notifications for select to pd_member using(recipient=actor());
 create policy seen on notifications for update to pd_member using(recipient=actor());
 create policy directory on profiles for select to pd_member using(not deleted and state=1);
-create policy shifts on work_shifts for select to pd_member using(true);
 grant select(id,name,dept,role,state,deleted,tech) on profiles to pd_member;
 create policy personal_history on audit_logs for select to pd_member using(owner=actor());
-grant select on audit_logs,attendance,work_shifts,private_details,notifications to pd_member;
+grant select on audit_logs,attendance,private_details,notifications to pd_member;
 grant select,insert on requests to pd_member;
 grant update(seen) on notifications to pd_member;
 grant usage on all sequences in schema pd to pd_member;

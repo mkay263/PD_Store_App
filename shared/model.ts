@@ -48,7 +48,6 @@ export interface Profile {
   avatar?: string
   tech?: boolean
   forced?: boolean
-  shift?: number
 }
 export function personalTrade(kind: string) {
   return kind === 'sales' || kind === 'purchases'
@@ -77,7 +76,6 @@ export interface Attendance {
   start: string
   finish: string
   mark: string
-  shift: string
   note: string
   deleted: boolean
 }
@@ -98,19 +96,12 @@ export interface Activity {
   at: string
   seen?: boolean
 }
-export interface Shift {
-  id: number
-  name: string
-  start: string
-  finish: string
-}
 export interface Snapshot {
   me: Profile
   people: Profile[]
   records: RecordData[]
   attendance: Attendance[]
   requests: Change[]
-  shifts: Shift[]
   notifications: Activity[]
   logs: Activity[]
 }

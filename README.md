@@ -25,7 +25,7 @@ Mở [PD Store](http://127.0.0.1:3000). Dùng mật khẩu mẫu `DemoStore2026!
 
 | Tên đăng nhập | Phạm vi kiểm tra                          |
 | ------------- | ----------------------------------------- |
-| admin         | Quản trị, phê duyệt, báo cáo, ca làm việc |
+| admin         | Quản trị, phê duyệt, báo cáo |
 | sale, sale2   | Bán hàng và thu mua theo tài khoản, tháng |
 | tech          | Kho sửa chữa chung của Kỹ thuật           |
 | marketing     | Kho quảng cáo chung của Marketing         |
@@ -59,12 +59,12 @@ Với Supabase và Render, dùng [hướng dẫn thiết lập tự động](ONL
 4. Đặt `APP_ORIGIN` và chạy `npm start` từ thư mục dự án. Dùng một tiến trình Node để phục vụ nhóm 10 người. Giữ các gói phụ thuộc và thư mục `dist`, `server`, `shared`. Chỉ công khai cổng HTTPS của proxy. Proxy chuyển tiếp Host, địa chỉ máy khách, cho phép tải 5 MB mỗi yêu cầu và tắt đệm cho `/api/events`. Chọn thời gian chờ luồng trên 20 giây. Ví dụ một lớp proxy duy nhất đặt `TRUST_PROXY_HOPS=1`. Cookie vận hành yêu cầu HTTPS.
 5. Mở địa chỉ HTTPS trên hai thiết bị. Đăng ký một nhân viên, duyệt, nhập một giao dịch, kiểm tra thông báo, xác nhận, yêu cầu mở khóa, kiểm tra báo cáo và đăng xuất. Dùng môi trường thử có cơ sở dữ liệu riêng trước khi nhập thông tin khách thật.
 
-Mỗi tài khoản có hai danh sách cá nhân, **Bán hàng** và **Thu mua**. Bộ lọc tháng mặc định là tháng hiện tại theo giờ Việt Nam. Chọn tháng cũ để tra cứu, chỉnh sửa hoặc xuất phiếu theo quyền. Phiếu mới luôn thuộc tháng hiện tại. Admin xem phiếu theo tháng, nhóm theo người tạo trong **Bán hàng** và **Thu mua**. Admin xem báo cáo tại **Tổng quan** và tra cứu lịch đi làm, nghỉ theo ngày tại **Chấm công**.
+Mỗi tài khoản có hai danh sách cá nhân, **Bán hàng** và **Thu mua**. Bộ lọc tháng mặc định là tháng hiện tại theo giờ Việt Nam. Chọn tháng cũ để tra cứu, chỉnh sửa hoặc xuất đơn theo quyền. Đơn mới luôn thuộc tháng hiện tại. Admin xem đơn theo tháng, nhóm theo người tạo trong **Bán hàng** và **Thu mua**. Admin xem báo cáo tại **Tổng quan** và tra cứu lịch đi làm, nghỉ theo ngày tại **Chấm công**.
 
 - Bộ phận **Kỹ thuật** và Admin dùng chung **Sửa chữa**. Tài khoản khác thấy “Liên hệ kĩ thuật”.
 - Bộ phận **Marketing** và Admin dùng chung **Quảng cáo**. Tài khoản khác thấy “Liên hệ Marketing”.
-- Thành viên cùng bộ phận được thêm phiếu và chỉnh sửa phiếu chưa khóa trong kho chung. Hệ thống lưu người tạo ban đầu và ghi nhật ký người sửa. Chỉ người tạo phiếu máy hoặc Admin được xóa. Admin quản lý thùng rác và khôi phục dữ liệu.
-- Admin chọn bộ phận trong **Nhân viên**. Đổi bộ phận sẽ thay đổi quyền truy cập kho chung. API lấy thông tin tài khoản từ phiên đăng nhập và PostgreSQL kiểm tra quyền đọc, ghi trên từng dòng. Khi nâng cấp, [tệp cập nhật](server/teams.sql) áp dụng quy tắc này cho các phiếu hiện có.
+- Thành viên cùng bộ phận được thêm đơn và chỉnh sửa đơn chưa khóa trong kho chung. Hệ thống lưu người tạo ban đầu và ghi nhật ký người sửa. Chỉ người tạo đơn máy hoặc Admin được xóa. Admin quản lý thùng rác và khôi phục dữ liệu.
+- Admin chọn bộ phận trong **Nhân viên**. Đổi bộ phận sẽ thay đổi quyền truy cập kho chung. API lấy thông tin tài khoản từ phiên đăng nhập và PostgreSQL kiểm tra quyền đọc, ghi trên từng dòng. Khi nâng cấp, [tệp cập nhật](server/teams.sql) áp dụng quy tắc này cho các đơn hiện có.
 
 ### Đóng gói bằng Docker
 
@@ -85,8 +85,8 @@ docker run -d --name pd-store --restart unless-stopped --env-file .env -p 127.0.
 
 - Vào **Nhân viên** để duyệt tài khoản, quản lý bộ phận và khóa hoặc mở tài khoản. Nhân viên dùng mật khẩu tạm cần đổi mật khẩu sau khi đăng nhập.
 - Trong **Chấm công**, nhấn **Vào làm** một lần trong ngày theo giờ Việt Nam. Dấu ✓ chỉ ngày đi làm, dấu × chỉ ngày nghỉ hoặc ngày đã qua chưa chấm công. Ngày tương lai để trống, trừ ngày đã ghi nhận nghỉ.
-- **Bán hàng**, **Thu mua** và **Sửa chữa** đều có tên máy, IMEI / Serial, tình trạng máy, số tiền và hình thức thanh toán. Phiếu sửa chữa có thêm **Nội dung cần sửa** để ghi yêu cầu của khách. Mã phiếu và ngày ghi nhận được tạo tự động. Mỗi tài khoản chỉ được bán một IMEI / Serial một lần trong một tháng. Phiếu đã xóa được bỏ qua khi kiểm tra trùng mã.
-- Chọn **Chuyển khoản** hoặc **Tiền mặt**. Nếu chưa biết cách thanh toán, giữ **Chưa chọn** rồi lưu. Dòng vàng nhạt là phiếu thiếu thông tin, dòng xanh nhạt là phiếu đã điền đủ. Mở phiếu và chọn **Chỉnh sửa** để bổ sung hoặc thay đổi hình thức thanh toán. Người tạo có thể chọn **Xóa** ở cả hai trạng thái. Admin có thể khôi phục phiếu từ **Thùng rác**.
+- **Bán hàng**, **Thu mua** và **Sửa chữa** đều có tên máy, IMEI / Serial, tình trạng máy, số tiền và hình thức thanh toán. Đơn sửa chữa có thêm **Nội dung cần sửa** để ghi yêu cầu của khách. Mã đơn và ngày ghi nhận được tạo tự động. Mỗi tài khoản chỉ được bán một IMEI / Serial một lần trong một tháng. Đơn đã xóa được bỏ qua khi kiểm tra trùng mã.
+- Chọn **Chuyển khoản** hoặc **Tiền mặt**. Nếu chưa biết cách thanh toán, giữ **Chưa chọn** rồi lưu. Dòng vàng nhạt là đơn thiếu thông tin, dòng xanh nhạt là đơn đã điền đủ. Mở đơn và chọn **Chỉnh sửa** để bổ sung hoặc thay đổi hình thức thanh toán. Người tạo có thể chọn **Xóa** ở cả hai trạng thái. Admin có thể khôi phục đơn từ **Thùng rác**.
 - Nhấn mã bản ghi để mở chi tiết. Admin xác nhận để khóa dữ liệu. Nhân viên gửi lý do nếu cần chỉnh sửa. Khi Admin duyệt, bản ghi mở lại để nhân viên sửa rồi Admin xác nhận lần nữa. Việc mở khóa áp dụng cho những người đã có quyền sửa bản ghi đó. Nếu có thay đổi đồng thời, mở lại bản ghi trước khi lưu.
 - Thông báo mới hiện khi có thay đổi. Chọn thông báo để đi đến dữ liệu. Admin có thể xem nhật ký gần nhất, kiểm tra yêu cầu, xóa mềm và khôi phục từ **Thùng rác**. Khi khôi phục, xử lý xung đột mã máy hoặc ngày chấm công nếu có.
 - Admin vào **Báo cáo** để lọc theo nhân viên, khoảng ngày và xuất Excel. Báo cáo giao dịch máy có cột tình trạng máy. Báo cáo sửa chữa có thêm nội dung cần sửa.

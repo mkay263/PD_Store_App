@@ -14,7 +14,6 @@ import {
   publicProfile,
   punch,
   saveRecord,
-  shift,
   snapshot,
 } from './work.ts'
 import { recordMessage, shortName, kinds, contactFor, personalTrade, deviceKinds, departments, states, type Profile } from '../shared/model.ts'
@@ -146,13 +145,12 @@ async function act(q: Query, me: Profile, path: string, b: any) {
         dept: z.enum(departments),
         state: z.number().int().min(0).max(2),
         tech: bool,
-        shift: id,
       })
       .strict()
       .parse(b)
     const [row] = await q(
-      "update profiles set name=$1,dept=$2,state=$3,tech=$4,shift=$5 where id=$6 and role='employee' and not deleted returning id",
-      [p.name, p.dept, p.state, p.tech && p.dept === 'Kỹ thuật', p.shift, p.id],
+      "update profiles set name=$1,dept=$2,state=$3,tech=$4 where id=$5 and role='employee' and not deleted returning id",
+      [p.name, p.dept, p.state, p.tech && p.dept === 'Kỹ thuật', p.id],
     )
     check(row)
     if (p.state !== 1) await q('delete from sessions where owner=$1', [p.id])
@@ -170,19 +168,6 @@ async function act(q: Query, me: Profile, path: string, b: any) {
       [b.id],
     )
     return event(q, uid, 'Cấp mật khẩu tạm cho ' + shortName(p.name), 'account', b.id)
-  }
-  if (path === 'shift') {
-    const s = shift.parse(b)
-    if (b.id)
-      await q('update work_shifts set name=$1,start=$2,finish=$3 where id=$4', [
-        s.name,
-        s.start,
-        s.finish,
-        id.parse(b.id),
-      ])
-    else
-      await q('insert into work_shifts(name,start,finish) values($1,$2,$3)', [s.name, s.start, s.finish])
-    return event(q, uid, 'Thiết lập ca ' + s.name, 'settings')
   }
   if (path === 'adjust') {
     const target = await adjust(q, id.parse(b.owner), b.data)

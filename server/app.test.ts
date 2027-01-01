@@ -111,8 +111,11 @@ test('PD Store · API và phân quyền PostgreSQL', async (t) => {
     tech: false,
     name: staff.name,
     dept: staff.dept,
-    shift: 1,
   }
+  assert.equal('shifts' in first, false)
+  assert.equal('shift' in employee, false)
+  await admin('profile', { ...profile, shift: 1 }, 400)
+  await admin('shift', { name: 'abc', start: '08:00', finish: '17:00' }, 400)
   await admin('profile', profile)
   await admin('profile', { ...profile, id: 2, dept: 'Kỹ thuật', tech: true })
   await a('login', { login: staff.phone, password })
@@ -259,6 +262,7 @@ test('PD Store · API và phân quyền PostgreSQL', async (t) => {
   await admin('review', { id: request.id, approve: true })
   const adjusted = (await a('state')).attendance.find((r: any) => r.day === '2025-01-02')
   assert.equal(adjusted.mark, marks[0])
+  assert.ok(!('shift' in adjusted))
   assert.equal(adjusted.finish, null)
   await admin('reset', { id: employee.id, password: 'temporary' })
   await deliver()
@@ -409,6 +413,20 @@ test('PD Store · API và phân quyền PostgreSQL', async (t) => {
   // Simulate the previous deployment on the isolated, populated in-memory database.
   const prior = await admin('state')
   assert.ok(prior.records.length && prior.logs.length)
+  // Simulate an installation that used to assign the default shift to every profile.
+  await db.transaction(async (q) => {
+    await q('alter table pd.profiles add column shift int default 1')
+    await q('alter table pd.attendance add column shift text')
+    await q("update pd.attendance set shift='Ca cũ'")
+  })
+  await db.migrate()
+  await db.transaction(async (q) => {
+    const [column] = await q(`select column_default from information_schema.columns
+      where table_schema='pd' and table_name='profiles' and column_name='shift'`)
+    assert.equal(column.column_default, null)
+    const [old] = await q('select shift from pd.attendance limit 1')
+    assert.equal(old.shift, 'Ca cũ')
+  })
   await db.transaction((q) => q('alter table pd.admin_recovery rename to test_unused_recovery'))
   await db.migrate()
   const upgraded = await admin('state')

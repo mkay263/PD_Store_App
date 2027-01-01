@@ -438,14 +438,14 @@ function MonthlyTrades({ s, go, list, head, rows, month }: Props & {
   return (
     <section className="monthly-trades">
       <h3>Tháng {month.slice(5)} / {month.slice(0, 4)}</h3>
-      {!owners.length && <p className="empty">Chưa có phiếu</p>}
+      {!owners.length && <p className="empty">Chưa có đơn</p>}
       {owners.map((id) => {
         const { records, rows } = groups.get(id)!
         return (
           <details key={id} open={owners.length === 1}>
             <summary>
               <strong>{name(s, id)}</strong>
-              <span>{records.length} phiếu · {money(sum(records))}</span>
+              <span>{records.length} đơn · {money(sum(records))}</span>
             </summary>
             <Table head={head} rows={rows}
               open={(i) => go(records[i].kind + '/' + records[i].id)}
@@ -950,7 +950,7 @@ export function Dashboard({ s, go, today, send }: Timed) {
         items={[
           ['Máy bán', count(sale, 'qty')],
           ['Máy thu mua', count(buy, 'qty')],
-          repairsAllowed ? ['Phiếu sửa chữa', repair.length] : null,
+          repairsAllowed ? ['Đơn sửa chữa', repair.length] : null,
           campaignsAllowed ? ['Quảng cáo hoàn thành', marketing.filter((r) => r.data.status === 'Hoàn thành').length] : null,
           ['Doanh số bán', money(sum(sale))],
           ['Tiền thu mua', money(sum(buy))],

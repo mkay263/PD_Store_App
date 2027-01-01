@@ -115,17 +115,21 @@ export async function database(path?: string) {
     const exists = await transaction(async (q) => {
       const [row] = await q(`select to_regclass('pd.profiles') as profiles,
         to_regclass('pd.owner_sold_imei') as personal, to_regclass('pd.monthly_sold_imei') as monthly,
-        to_regclass('pd.admin_recovery') as recovery`)
+        to_regclass('pd.admin_recovery') as recovery,
+        exists(select 1 from information_schema.columns where table_schema='pd'
+          and table_name='profiles' and column_name='shift' and column_default is not null) as assigns_shift`)
       return row
     })
-    if (exists.monthly && exists.recovery) return
+    if (exists.monthly && exists.recovery && !exists.assigns_shift) return
     const scripts: string[] = []
     if (!exists.monthly) {
       if (!exists.profiles) scripts.push('./schema.sql')
       else if (!exists.personal) scripts.push('./personal.sql')
       scripts.push('./teams.sql')
     }
+    // Retain past assignments and attendance history, but stop assigning a default shift.
     const sql = scripts.map((file) => readFileSync(new URL(file, import.meta.url), 'utf8')).join('\n') + `
+      ${exists.assigns_shift ? 'alter table pd.profiles alter column shift drop default;' : ''}
       create table if not exists pd.admin_recovery(
         owner int primary key references pd.profiles(id), digest text not null
       );

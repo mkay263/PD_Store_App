@@ -16,9 +16,6 @@ import { check, phone, type Query } from './db.ts'
 export const id = z.number().int().positive()
 export const day = z.iso.date()
 const time = z.iso.time({ precision: -1 })
-export const shift = z
-  .object({ name: z.string().trim().min(1).max(60), start: time, finish: time })
-  .refine((s) => s.start < s.finish)
 export async function event(
   q: Query,
   owner: number,
@@ -36,7 +33,7 @@ export async function member(q: Query, uid: number) {
   await q("select set_config('pd.uid',$1,true)", [String(uid)])
   await q('set local role pd_member')
 }
-export const publicProfile = 'id,name,dept,role,state,deleted,username,phone,avatar,tech,forced,shift'
+export const publicProfile = 'id,name,dept,role,state,deleted,username,phone,avatar,tech,forced'
 function photoPath(kind: Kind, ref: number, field: string) {
   return '/api/photo?kind=' + kind + '&ref=' + ref + '&field=' + field
 }
@@ -76,9 +73,8 @@ export async function snapshot(q: Query, me: Profile) {
     records,
     logs,
     attendance: await q(
-      'select id,owner,day::text,start::text,finish::text,mark,note,shift,deleted from attendance order by day desc',
+      'select id,owner,day::text,start::text,finish::text,mark,note,deleted from attendance order by day desc',
     ),
-    shifts: await q('select id,name,start::text,finish::text from work_shifts order by id'),
     requests: await q('select id,owner,kind,target,data,state from requests order by id desc'),
     notifications: await q(
       `select n.id,n.owner,n.message,n.target,n.seen,n.created_at as at,p.name as author
@@ -189,23 +185,13 @@ export const correction = z
   )
 export async function adjust(q: Query, uid: number, input: unknown) {
   const d = correction.parse(input)
-  const [s] = await q(
-    'select w.* from work_shifts w join profiles p on p.shift=w.id where p.id=$1 and not p.deleted',
-    [uid],
-  )
-  check(s, 'Nhân viên không còn hoạt động.')
+  const [employee] = await q('select id from profiles where id=$1 and not deleted', [uid])
+  check(employee, 'Nhân viên không còn hoạt động.')
   const [a] = await q(
-    `insert into attendance(owner,day,start,finish,mark,note,shift) values($1,$2,$3,$4,$5,$6,$7)
- on conflict(owner,day) where not deleted do update set start=excluded.start,finish=excluded.finish,mark=excluded.mark,note=excluded.note returning id`,
-    [
-      uid,
-      d.day,
-      d.start || null,
-      d.finish || null,
-      d.mark,
-      d.note,
-      s.name + ' · ' + s.start.slice(0, 5) + ' – ' + s.finish.slice(0, 5),
-    ],
+    `insert into attendance(owner,day,start,finish,mark,note) values($1,$2,$3,$4,$5,$6)
+     on conflict(owner,day) where not deleted do update
+     set start=excluded.start,finish=excluded.finish,mark=excluded.mark,note=excluded.note returning id`,
+    [uid, d.day, d.start || null, d.finish || null, d.mark, d.note],
   )
   return 'attendance/' + a.id
 }
