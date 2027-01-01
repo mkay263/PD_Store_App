@@ -29,8 +29,17 @@ app.get('/healthz', (_, res) => res.sendStatus(200))
 if (production && process.env.TRUST_PROXY_HOPS)
   app.set('trust proxy', Number(process.env.TRUST_PROXY_HOPS))
 if (production || process.argv.includes('--preview')) {
-  app.use(express.static('dist'))
-  app.get('/{*path}', (_, res) => res.sendFile('index.html', { root: 'dist' }))
+  app.use(
+    express.static('dist', {
+      setHeaders(res, file) {
+        if (file.endsWith('index.html') || file.endsWith('sw.js') || file.endsWith('.webmanifest'))
+          res.setHeader('Cache-Control', 'no-store')
+      },
+    }),
+  )
+  app.get('/{*path}', (_, res) =>
+    res.set('Cache-Control', 'no-store').sendFile('index.html', { root: 'dist' }),
+  )
 } else {
   const { createServer } = await import('vite')
   app.use(

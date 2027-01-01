@@ -3,9 +3,9 @@ self.addEventListener('install', (event) => event.waitUntil(self.skipWaiting()))
 self.addEventListener('activate', (event) => event.waitUntil(self.clients.claim()))
 self.addEventListener('fetch', (event) => {
   const r = event.request
-  if (r.mode !== 'navigate' || new URL(r.url).pathname !== '/') return
+  if (r.mode !== 'navigate' || !['/', '/index.html'].includes(new URL(r.url).pathname)) return
   event.respondWith(
-    fetch(r).catch(
+    fetch(r, { cache: 'no-store' }).catch(
       () =>
         new Response(
           `<!doctype html><html lang="vi"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>PD Store</title><body style="font:17px system-ui;text-align:center;padding:24vh 8%;color:#153058"><h2>PD Store</h2><p>Mất kết nối Internet. Hãy kết nối lại để tải dữ liệu.</p><a href="/">Thử lại</a><script>window.ononline=()=>location.reload()</script></body></html>`,

@@ -16,6 +16,7 @@ import {
   ChartNoAxesCombined,
 } from 'lucide-react'
 import './style.css'
+import { watchForUpdates } from './updates'
 import { Workspace } from './Workspace'
 import { departments, type Snapshot } from '../shared/model'
 import { ConnectionAlert, PhotoPicker } from './mobile'
@@ -119,7 +120,7 @@ function Login({ refresh }: { refresh: () => Promise<void> }) {
           <Brand />
           <Theme />
         </div>
-        <form key={mode} onSubmit={submit}>
+        <form key={mode} onSubmit={submit} aria-busy={busy}>
           {!login && (
             <button type="button" className="link back" onClick={() => change('login')}>
               <ArrowLeft />
@@ -214,6 +215,9 @@ function Login({ refresh }: { refresh: () => Promise<void> }) {
   )
 }
 function App() {
+  useEffect(() => {
+    if (import.meta.env.PROD) return watchForUpdates()
+  }, [])
   const [data, set] = useState<Snapshot | null>()
   const [message, notify] = useState('')
   const [offline, failed] = useState(!navigator.onLine)

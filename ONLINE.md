@@ -48,6 +48,12 @@ Sau lần đăng nhập thành công, vào **Environment** của dịch vụ, x�
 
 Máy chủ tự tạo cặp khóa VAPID ở lần khởi động đầu. Khóa nằm trong schema riêng của Supabase. Giữ nguyên cơ sở dữ liệu khi cập nhật phiên bản. Render cung cấp `RENDER_EXTERNAL_URL` cho tên miền mặc định. Nếu đổi tên miền, đặt `APP_ORIGIN` bằng địa chỉ HTTPS mới rồi cài lại ứng dụng và bật thông báo trên tên miền đó.
 
+### Cập nhật ứng dụng trên điện thoại
+
+Giữ nguyên biểu tượng PD Store nếu vẫn dùng cùng địa chỉ HTTPS. Sau lần triển khai đầu tiên có tính năng tự cập nhật, hãy lưu xong phiếu, đóng hẳn cửa sổ PD Store trong màn hình đa nhiệm rồi mở lại từ biểu tượng cũ để nhận tính năng này.
+
+Từ lần sau, khi Render báo **Live**, PD Store kiểm tra giao diện mới khi bạn quay lại ứng dụng, khi có mạng trở lại và mỗi 5 phút khi đang mở. Nếu đang mở hộp thoại, nhập biểu mẫu hoặc lưu dữ liệu, hãy hoàn tất thao tác rồi chuyển ra màn hình chính và mở lại PD Store để kiểm tra ngay.
+
 ## 4. Đưa nhân viên vào sử dụng
 
 1. Gửi cho nhân viên **đường dẫn HTTPS của Render**. Mỗi người mở bằng Safari hoặc Chrome, chọn **Đăng ký**, điền thông tin và gửi.
