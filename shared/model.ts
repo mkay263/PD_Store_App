@@ -90,6 +90,7 @@ export interface Change {
   state: string
 }
 export interface Activity {
+  author?: string
   id: number
   owner: number
   message: string
@@ -179,6 +180,12 @@ export function shortName(full: string) {
 export const noticeSeparator = ' ⦁ '
 
 // Older notices used spaced dashes around the code and before the amount.
+export function notificationContent(author: string, message: string, target: string) {
+  const actor = shortName(author || 'Nhân viên')
+  const text = noticeText(message, target)
+  return { actor, text, body: actor + noticeSeparator + text }
+}
+
 export function noticeText(message: string, target: string) {
   const [kind, ref] = target.split('/')
   if (!kinds.includes(kind as Kind) || !message.includes(' - ')) return message

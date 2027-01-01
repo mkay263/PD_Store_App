@@ -81,7 +81,9 @@ export async function snapshot(q: Query, me: Profile) {
     shifts: await q('select id,name,start::text,finish::text from work_shifts order by id'),
     requests: await q('select id,owner,kind,target,data,state from requests order by id desc'),
     notifications: await q(
-      'select id,owner,message,target,seen,created_at as at from notifications where recipient=actor() order by id desc',
+      `select n.id,n.owner,n.message,n.target,n.seen,n.created_at as at,p.name as author
+       from notifications n left join profiles p on p.id=n.owner
+       where n.recipient=actor() order by n.id desc`,
     ),
   }
 }

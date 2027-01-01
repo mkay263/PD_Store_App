@@ -4,7 +4,7 @@ import helmet from 'helmet'
 import { rateLimit } from 'express-rate-limit'
 import { randomBytes, randomUUID } from 'node:crypto'
 import { z } from 'zod'
-import { addUser, check, hash, password, tokenKey, verify, type DB, type Query } from './db.ts'
+import { account, addUser, check, hash, image, password, tokenKey, verify, type DB, type Query } from './db.ts'
 import {
   adjust,
   correction,
@@ -19,6 +19,9 @@ import {
 } from './work.ts'
 import { recordMessage, shortName, kinds, contactFor, personalTrade, deviceKinds, departments, states, type Profile } from '../shared/model.ts'
 const bool = z.boolean()
+const personalInfo = account.pick({ name: true, phone: true, avatar: true }).extend({
+  current: password,
+}).strict()
 async function act(q: Query, me: Profile, path: string, b: any) {
   const admin = me.role === 'admin'
   const uid = me.id
@@ -32,6 +35,26 @@ async function act(q: Query, me: Profile, path: string, b: any) {
     return event(q, uid, 'Đổi mật khẩu', 'account')
   }
   check(!me.forced, 'Cần đổi mật khẩu.')
+  if (path === 'personal-info' || path === 'recovery-code') {
+    if (path === 'recovery-code') check(admin)
+    const [old] = await q('select password from profiles where id=$1', [uid])
+    check(await verify(password.parse(b.current), old.password), 'Mật khẩu hiện tại chưa đúng.')
+    if (path === 'recovery-code') {
+      const code = randomBytes(16).toString('hex').toUpperCase()
+      await q(
+        `insert into admin_recovery(owner,digest) values($1,$2)
+         on conflict(owner) do update set digest=excluded.digest`,
+        [uid, tokenKey(code)],
+      )
+      await event(q, uid, 'Tạo mã khôi phục Admin', 'account')
+      return { code: code.match(/.{4}/g)!.join('-') }
+    }
+    const info = personalInfo.parse(b)
+    if (info.avatar) image(info.avatar)
+    await q('update profiles set name=$1,phone=$2,avatar=coalesce($3,avatar) where id=$4',
+      [info.name, info.phone, info.avatar || null, uid])
+    return event(q, uid, 'Cập nhật thông tin cá nhân', 'account')
+  }
   if (path === 'record') return saveRecord(q, me, b)
   if (path === 'punch') {
     check(!admin, 'Chỉ nhân viên mới được chấm công vào làm.')
@@ -218,6 +241,14 @@ export function appFor(
     next()
   })
   app.use(
+    '/api/recover-admin',
+    rateLimit({ windowMs: 600000, limit: 10, message: { error: 'Vui lòng thử lại sau 10 phút.' } }),
+  )
+  app.use(
+    ['/api/recovery-code', '/api/personal-info'],
+    rateLimit({ windowMs: 600000, limit: 12, message: { error: 'Vui lòng thử lại sau 10 phút.' } }),
+  )
+  app.use(
     ['/api/login', '/api/register', '/api/forgot'],
     rateLimit({ windowMs: 600000, limit: 30, message: { error: 'Vui lòng thử lại sau 10 phút.' } }),
   )
@@ -252,12 +283,25 @@ export function appFor(
           const user = await addUser(q, input)
           return event(q, user.id, 'Đăng ký tài khoản', 'staff/' + user.id)
         }
-        if (path === 'login' || path === 'forgot') {
+        if (path === 'login' || path === 'forgot' || path === 'recover-admin') {
           const login = z.string().trim().toLowerCase().min(1).max(50).parse(input.login)
           const [p] = await q(
             'select * from profiles where (username=$1 or phone=$1) and not deleted for update',
             [login],
           )
+          if (path === 'recover-admin') {
+            const code = z.string().max(80).parse(input.code).replace(/[-\s]/g, '').toUpperCase()
+            const next = password.parse(input.password)
+            const [used] = await q(
+              'delete from admin_recovery where owner=$1 and digest=$2 returning owner',
+              [p?.role === 'admin' && p.state === 1 ? p.id : null, tokenKey(code)],
+            )
+            check(used, 'Tài khoản hoặc mã khôi phục chưa đúng, hoặc mã đã được sử dụng.')
+            await q('update profiles set password=$1,forced=false where id=$2', [await hash(next), p.id])
+            await q('delete from sessions where owner=$1', [p.id])
+            await q("select set_config('pd.uid',$1,true)", [String(p.id)])
+            return event(q, p.id, 'Đặt lại mật khẩu bằng mã khôi phục', 'account')
+          }
           if (path === 'forgot') {
             if (p && p.role === 'employee' && p.state === 1) {
               const rows = await q(
@@ -297,7 +341,7 @@ export function appFor(
           return
         }
         const [me] = await q(
-          `select ${publicProfile} from profiles where id=(select owner from sessions where token=$1 and expires>now()) and state=1 and not deleted for share`,
+          `select ${publicProfile} from profiles where id=(select owner from sessions where token=$1 and expires>now()) and state=1 and not deleted ${['password', 'personal-info', 'recovery-code'].includes(path) ? 'for update' : 'for share'}`,
           [key],
         )
         if (!me) return null

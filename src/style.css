@@ -1213,6 +1213,24 @@ dd {
   width: 100%;
   overflow-wrap: anywhere;
 }
+.recovery {
+  margin-block: 18px;
+  padding-block: 14px;
+  border-block: 1px solid var(--line);
+}
+.recovery summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--blue);
+}
+.recovery p,
+.recovery textarea {
+  margin-block: 12px;
+}
+.recovery textarea {
+  width: 100%;
+  font-family: monospace;
+}
 .push {
   display: flex;
   gap: 12px;

@@ -114,14 +114,23 @@ export async function database(path?: string) {
   async function migrate() {
     const exists = await transaction(async (q) => {
       const [row] = await q(`select to_regclass('pd.profiles') as profiles,
-        to_regclass('pd.owner_sold_imei') as personal, to_regclass('pd.monthly_sold_imei') as monthly`)
+        to_regclass('pd.owner_sold_imei') as personal, to_regclass('pd.monthly_sold_imei') as monthly,
+        to_regclass('pd.admin_recovery') as recovery`)
       return row
     })
-    if (exists.monthly) return
-    const scripts = ['./teams.sql']
-    if (!exists.profiles) scripts.unshift('./schema.sql')
-    else if (!exists.personal) scripts.unshift('./personal.sql')
-    const sql = scripts.map((file) => readFileSync(new URL(file, import.meta.url), 'utf8')).join('\n')
+    if (exists.monthly && exists.recovery) return
+    const scripts: string[] = []
+    if (!exists.monthly) {
+      if (!exists.profiles) scripts.push('./schema.sql')
+      else if (!exists.personal) scripts.push('./personal.sql')
+      scripts.push('./teams.sql')
+    }
+    const sql = scripts.map((file) => readFileSync(new URL(file, import.meta.url), 'utf8')).join('\n') + `
+      create table if not exists pd.admin_recovery(
+        owner int primary key references pd.profiles(id), digest text not null
+      );
+      revoke all on pd.admin_recovery from public, pd_member;
+    `
     if (embedded) await embedded.exec('begin;' + sql + 'commit;')
     else await pool!.query('begin;' + sql + 'commit;')
   }

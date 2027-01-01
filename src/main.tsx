@@ -53,7 +53,8 @@ function Login({ refresh }: { refresh: () => Promise<void> }) {
   const [busy, wait] = useState(false)
   const [error, warn] = useState('')
   const login = mode === 'login',
-    register = mode === 'register'
+    register = mode === 'register',
+    recover = mode === 'recover-admin'
   function change(m: string) {
     set(m)
     warn('')
@@ -66,9 +67,11 @@ function Login({ refresh }: { refresh: () => Promise<void> }) {
     wait(true)
     warn('')
     try {
-      if (register) {
+      if (register || recover) {
         if (values.password !== values.confirm) throw Error('Mật khẩu xác nhận không khớp.')
         delete values.confirm
+      }
+      if (register) {
         values.avatar = await upload(
           (values['camera-avatar'] as File)?.size ? values['camera-avatar']! : (values.avatar ?? null),
         )
@@ -81,6 +84,7 @@ function Login({ refresh }: { refresh: () => Promise<void> }) {
         Toast(
           register
             ? 'Đã đăng ký. Vui lòng chờ quản trị viên phê duyệt.'
+            : recover ? 'Đã đặt lại mật khẩu. Hãy đăng nhập và tạo mã khôi phục mới.'
             : 'Nếu tài khoản hợp lệ, yêu cầu đã được gửi đến quản trị viên.',
         )
       }
@@ -127,13 +131,15 @@ function Login({ refresh }: { refresh: () => Promise<void> }) {
               Quay lại đăng nhập
             </button>
           )}
-          <h1>{login ? 'Đăng nhập' : register ? 'Đăng ký tài khoản' : 'Quên mật khẩu?'}</h1>
+          <h1>{login ? 'Đăng nhập' : register ? 'Đăng ký tài khoản' : recover ? 'Khôi phục tài khoản Admin' : 'Quên mật khẩu?'}</h1>
           <p>
             {login
               ? 'Chào mừng bạn trở lại PD Store!'
               : register
                 ? 'Tài khoản cần được quản trị viên phê duyệt.'
-                : 'Nhập tài khoản để yêu cầu quản trị viên cấp lại mật khẩu.'}
+                : recover
+                  ? 'Nhập mã dùng một lần đã lưu trong mục Tài khoản của Admin.'
+                  : 'Nhập tài khoản để yêu cầu quản trị viên cấp lại mật khẩu.'}
           </p>
           {register ? (
             <>
@@ -172,8 +178,15 @@ function Login({ refresh }: { refresh: () => Promise<void> }) {
               />
             </div>
           </label>
-          {mode !== 'forgot' && <Password fresh={register} />}
-          {register && <Password fresh confirm />}
+          {recover && (
+            <label>
+              Mã khôi phục Admin
+              <input required name="code" autoComplete="off" maxLength={80} spellCheck={false}
+                placeholder="Nhập mã đã lưu" />
+            </label>
+          )}
+          {mode !== 'forgot' && <Password fresh={register || recover} />}
+          {(register || recover) && <Password fresh confirm />}
           {login && (
             <div className="row between remember">
               <label>
@@ -194,9 +207,14 @@ function Login({ refresh }: { refresh: () => Promise<void> }) {
           )}
           {error && <p role="alert">{error}</p>}
           <button className="primary wide" disabled={busy}>
-            {busy ? 'Đang xử lý…' : login ? 'Đăng nhập' : register ? 'Gửi đăng ký' : 'Gửi yêu cầu'}
+            {busy ? 'Đang xử lý…' : login ? 'Đăng nhập' : register ? 'Gửi đăng ký' : recover ? 'Đặt lại mật khẩu' : 'Gửi yêu cầu'}
             <ArrowRight />
           </button>
+          {mode === 'forgot' && (
+            <button type="button" className="link" onClick={() => change('recover-admin')}>
+              Admin có mã khôi phục
+            </button>
+          )}
           {login && (
             <div className="signup">
               Chưa có tài khoản?{' '}

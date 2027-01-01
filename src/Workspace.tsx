@@ -23,13 +23,13 @@ import {
   Check,
 } from 'lucide-react'
 import { Brand, Theme } from './main'
-import { PushSettings } from './mobile'
-import { Toast, api, Password, Modal, Table } from './ui'
+import { PhotoPicker, PushSettings } from './mobile'
+import { Toast, api, upload, Password, Modal, Table } from './ui'
 import {
   modules,
   shortName,
   noticeSeparator,
-  noticeText,
+  notificationContent,
   kinds,
   contactFor,
   local,
@@ -96,7 +96,9 @@ export function Activities({
   return (
     <>
       {items.slice(0, limit).map((a) => {
-        const actor = shortName(people.find((p) => p.id === a.owner)?.name || 'Nhân viên')
+        const { actor, text } = notificationContent(
+          a.author || people.find((p) => p.id === a.owner)?.name || '', a.message, a.target,
+        )
         return (
           <button
             key={a.id}
@@ -108,7 +110,7 @@ export function Activities({
           >
             <i>{actor.slice(-1)}</i>
             <div>
-              <strong>{actor}</strong>{noticeSeparator}{noticeText(a.message, a.target)}
+              <strong>{actor}</strong>{noticeSeparator}{text}
               <small>
                 {dateVN(local(new Date(a.at)))} · {local(new Date(a.at)).slice(11, 16)}
               </small>
@@ -407,6 +409,7 @@ export function Workspace(s: Snapshot & { reload: () => Promise<void> }) {
               <p>
                 {me.username} · {me.phone} · {me.dept}
               </p>
+              <PersonalSettings {...{ me, send }} />
               {account}
             </div>
           )}
@@ -535,6 +538,90 @@ export function Workspace(s: Snapshot & { reload: () => Promise<void> }) {
     </div>
   )
 }
+function PersonalSettings({ me, send }: { me: Profile; send: Send }) {
+  const [editing, edit] = useState(false)
+  const [code, display] = useState('')
+  const [pending, wait] = useState(false)
+  const [error, warn] = useState('')
+  async function save(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault()
+    if (pending) return
+    const form = new FormData(e.currentTarget)
+    wait(true)
+    warn('')
+    try {
+      const photo = form.get('camera-avatar') as File
+      const avatar = await upload(photo?.size ? photo : form.get('avatar'))
+      const ok = await send('personal-info', {
+        name: form.get('name'), phone: form.get('phone'), current: form.get('current'), avatar,
+      }, 'Đã cập nhật thông tin cá nhân')
+      if (ok) edit(false)
+    } catch (e: any) {
+      warn(e.message)
+    } finally {
+      wait(false)
+    }
+  }
+  async function issue(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault()
+    if (pending) return
+    const form = e.currentTarget
+    wait(true)
+    warn('')
+    try {
+      const result = await api('recovery-code', { current: new FormData(form).get('current') })
+      form.reset()
+      display(result.code)
+    } catch (e: any) {
+      warn(e.message)
+    } finally {
+      wait(false)
+    }
+  }
+  return (
+    <>
+      <button className="link" onClick={() => { warn(''); edit(true) }}>Chỉnh sửa thông tin cá nhân</button>
+      {editing && (
+        <Modal title="Thông tin cá nhân" close={() => edit(false)}>
+          <form onSubmit={save}>
+            <label>Họ và tên<input name="name" required maxLength={80} defaultValue={me.name} autoComplete="name" /></label>
+            <label>Số điện thoại<input name="phone" type="tel" pattern="0[0-9]{9}" required defaultValue={me.phone} /></label>
+            <div className="field">
+              Ảnh đại diện
+              {me.avatar && <img className="avatar" src={me.avatar} alt="Ảnh hiện tại" />}
+              <PhotoPicker name="avatar" />
+            </div>
+            <Password current />
+            {error && <p role="alert">{error}</p>}
+            <div className="row end">
+              <button type="button" onClick={() => edit(false)}>Hủy</button>
+              <button className="primary" disabled={pending}>Lưu thông tin</button>
+            </div>
+          </form>
+        </Modal>
+      )}
+      {me.role === 'admin' && (
+        <details className="recovery">
+          <summary>Khôi phục mật khẩu Admin</summary>
+          <p>Tạo và lưu mã ở nơi riêng tư trước khi quên mật khẩu. Mỗi mã chỉ dùng một lần. Tạo mã mới sẽ thay thế mã cũ.</p>
+          <form onSubmit={issue}>
+            <Password current />
+            <button disabled={pending}>Tạo mã khôi phục</button>
+            {!editing && error && <p role="alert">{error}</p>}
+          </form>
+          {code && (
+            <Modal title="Lưu mã khôi phục" close={() => display('')}>
+              <p>Mã chỉ hiện lần này. Khi quên mật khẩu, chọn Quên mật khẩu → Admin có mã khôi phục.</p>
+              <textarea aria-label="Mã khôi phục" readOnly value={code} onFocus={(e) => e.target.select()} />
+              <button className="primary" onClick={() => display('')}>Đã lưu mã</button>
+            </Modal>
+          )}
+        </details>
+      )}
+    </>
+  )
+}
+
 function Staff({ people, go, addButton }: { people: Profile[]; go: Go; addButton: React.ReactNode }) {
   const [search, set] = useState(''),
     [dept, filter] = useState(''),
