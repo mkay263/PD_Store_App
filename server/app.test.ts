@@ -141,12 +141,16 @@ test('PD Store · API và phân quyền PostgreSQL', async (t) => {
   assert.equal(pushed[1].body, staff.name + ' - ' + notice.message)
   await a('record', sale, 400)
   assert.equal((await a('state')).records[0].data.photo, undefined)
-  await a('delete-notification', { id: notice.id }, 400)
-  await admin('delete-notification', {}, 400)
+  await a('clear-notifications', { through: notice.id })
+  await admin('clear-notifications', {}, 400)
   await admin('read', { id: notice.id })
   assert.ok((await admin('state')).notifications.find((n: any) => n.id === notice.id).seen)
-  await admin('delete-notification', { id: notice.id })
-  assert.ok(!(await admin('state')).notifications.some((n: any) => n.id === notice.id))
+  await admin('clear-notifications', { through: pushed[0].id })
+  const remaining = (await admin('state')).notifications
+  assert.ok(remaining.some((n: any) => n.id === notice.id))
+  assert.ok(!remaining.some((n: any) => n.id <= pushed[0].id))
+  await admin('clear-notifications', { through: notice.id })
+  assert.deepEqual((await admin('state')).notifications, [])
   // Simulate an existing attachment from the previous release.
   await db.transaction((q) =>
     q("update private_details set data=data||$1::jsonb where kind='sales' and ref=$2", [

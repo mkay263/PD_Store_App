@@ -38,12 +38,9 @@ async function act(q: Query, me: Profile, path: string, b: any) {
     check(!b.finish, 'Chỉ hỗ trợ chấm công vào làm.')
     return punch(q, me)
   }
-  if (path === 'delete-notification') {
-    const [removed] = await q('delete from notifications where recipient=$1 and id=$2 returning id', [
-      uid,
-      id.parse(b.id),
-    ])
-    check(removed, 'Không tìm thấy thông báo.')
+  if (path === 'clear-notifications') {
+    const through = id.parse(b.through)
+    await q('delete from notifications where recipient=$1 and id<=$2', [uid, through])
     return
   }
   if (path === 'read') {

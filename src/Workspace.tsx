@@ -83,60 +83,35 @@ export function Activities({
   people,
   go,
   read,
-  inbox = false,
 }: {
   items: Activity[]
   people: Profile[]
   go: Go
   read?: Send
-  inbox?: boolean
 }) {
   const [limit, set] = useState(12)
-  const [deleting, confirmDelete] = useState<number>()
   return (
     <>
       {items.slice(0, limit).map((a) => {
         const actor = people.find((p) => p.id === a.owner)?.name || 'Nhân viên'
         return (
-          <div key={a.id} className={inbox ? 'notice' : undefined}>
-            <button
-              className={'activity ' + (a.seen === false ? 'unread' : '')}
-              onClick={() => {
-                if (read && !a.seen) void read('read', { id: a.id }, '')
-                go(a.target)
-              }}
-            >
-              <i>{actor.slice(-1)}</i>
-              <div>
-                <strong>{actor}</strong> - {a.message}
-                <small>
-                  {dateVN(local(new Date(a.at)))} · {local(new Date(a.at)).slice(11, 16)}
-                </small>
-              </div>
-              <ChevronRight />
-            </button>
-            {inbox && read && (
-              <div className="row wrap notice-actions">
-                <button className="link" disabled={a.seen}
-                  onClick={() => read('read', { id: a.id }, '')}>
-                  <Check /> {a.seen ? 'Đã đọc' : 'Đánh dấu đã đọc'}
-                </button>
-                {deleting === a.id ? (
-                  <>
-                    <button onClick={() => confirmDelete(undefined)}>Hủy</button>
-                    <button className="danger" onClick={async () => {
-                      if (await read('delete-notification', { id: a.id }, 'Đã xóa thông báo'))
-                        confirmDelete(undefined)
-                    }}>Xác nhận xóa</button>
-                  </>
-                ) : (
-                  <button className="danger" onClick={() => confirmDelete(a.id)}>
-                    <Trash2 /> Xóa
-                  </button>
-                )}
-              </div>
-            )}
-          </div>
+          <button
+            key={a.id}
+            className={'activity ' + (a.seen === false ? 'unread' : '')}
+            onClick={() => {
+              if (read && !a.seen) void read('read', { id: a.id }, '')
+              go(a.target)
+            }}
+          >
+            <i>{actor.slice(-1)}</i>
+            <div>
+              <strong>{actor}</strong> - {a.message}
+              <small>
+                {dateVN(local(new Date(a.at)))} · {local(new Date(a.at)).slice(11, 16)}
+              </small>
+            </div>
+            <ChevronRight />
+          </button>
         )
       })}
       {!items.length && <p className="empty">Chưa có hoạt động</p>}
@@ -155,6 +130,7 @@ export function Workspace(s: Snapshot & { reload: () => Promise<void> }) {
   const [popup, show] = useState<Popup>()
   const [busy, setBusy] = useState(false)
   const [error, warn] = useState('')
+  const [clearThrough, confirmClear] = useState<number>()
   const [arming, arm] = useState<{ kind: string; id: number; value: boolean } | null>(null)
   const [today, clock] = useState(local())
   useEffect(() => {
@@ -181,6 +157,7 @@ export function Workspace(s: Snapshot & { reload: () => Promise<void> }) {
     show(undefined)
     warn('')
     arm(null)
+    confirmClear(undefined)
   }
   function go(target: string) {
     drawer(false)
@@ -217,7 +194,7 @@ export function Workspace(s: Snapshot & { reload: () => Promise<void> }) {
       if (message) Toast(message)
       return true
     } catch (e: any) {
-      if (popup || arming || me.forced) warn(e.message)
+      if (popup || arming || clearThrough || me.forced) warn(e.message)
       else Toast(e.message)
       if (e.status === 401) void reload()
       return false
@@ -389,11 +366,31 @@ export function Workspace(s: Snapshot & { reload: () => Promise<void> }) {
           {page === 'notifications' && (
             <div className="panel">
               <PushSettings />
-              <button className="link" disabled={!unread || busy}
-                onClick={() => send('read', {}, 'Đã đọc tất cả')}>
-                <Check /> Đánh dấu đã đọc tất cả
-              </button>
-              <Activities people={people} items={notifications} go={go} read={send} inbox />
+              <div className="row wrap inbox-actions">
+                <button className="link" disabled={!unread || busy}
+                  onClick={() => send('read', {}, 'Đã đọc tất cả')}>
+                  <Check /> Đánh dấu đã đọc tất cả
+                </button>
+                <button className="danger" disabled={!notifications.length || busy}
+                  onClick={() => confirmClear(notifications[0].id)}>
+                  <Trash2 /> Xóa tất cả thông báo
+                </button>
+              </div>
+              <Activities people={people} items={notifications} go={go} read={send} />
+              {clearThrough !== undefined && (
+                <Modal title="Xóa tất cả thông báo?" close={close}>
+                  <p>Bạn có chắc muốn xóa tất cả thông báo trong hộp thư của mình? Thao tác này không thể hoàn tác.</p>
+                  <div className="row end">
+                    <button onClick={close}>Hủy</button>
+                    <button className="danger" disabled={busy} onClick={() =>
+                      send('clear-notifications', { through: clearThrough }, 'Đã xóa tất cả thông báo')
+                    }>
+                      Xác nhận xóa
+                    </button>
+                  </div>
+                  {error && <p role="alert">{error}</p>}
+                </Modal>
+              )}
             </div>
           )}
           {page === 'logs' && (
