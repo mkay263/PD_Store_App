@@ -2,13 +2,15 @@ import { z } from 'zod'
 import {
   fields,
   kinds,
+  contactFor,
+  personalTrade,
   modules,
   code,
   type Kind,
   type Profile,
   type Values,
   marks,
-  statuses,
+  local,
 } from '../shared/model.ts'
 import { check, phone, type Query } from './db.ts'
 
@@ -44,10 +46,11 @@ export async function snapshot(q: Query, me: Profile) {
   const admin = me.role === 'admin'
   const people = await q(
     'select ' +
-      (admin ? publicProfile : 'id,name,dept,role,state,tech') +
+      (admin ? publicProfile + ',created_at::date::text as joined' : 'id,name,dept,role,state,tech') +
       ' from profiles ' +
-      (admin ? '' : 'where not deleted ') +
+      (admin ? '' : 'where (id=actor() or ($1::boolean and id in (select owner from marketing_tasks where not deleted))) and not deleted ') +
       'order by name',
+    admin ? [] : [me.dept === 'Marketing'],
   )
   const logs = await q(
     'select id,owner,message,target,created_at as at from audit_logs ' +
@@ -56,10 +59,12 @@ export async function snapshot(q: Query, me: Profile) {
   )
   const records = []
   for (const kind of kinds) {
+    if (contactFor(me, kind)) continue
     const rows = await q(
-      `select a.id,a.owner,a.confirmed,a.version,a.deleted,a.data || coalesce(p.data - array['photo','before','after'],'{}') as data,
- array(select k from jsonb_object_keys(p.data) k where k in ('photo','before','after')) as files from ${kind} a left join private_details p on p.ref=a.id and p.kind=$1 order by a.id desc`,
-      [kind],
+      `select a.id,a.owner,a.confirmed,a.version,a.deleted,coalesce(p.data - array['photo','before','after'],'{}') || a.data as data,
+ array(select k from jsonb_object_keys(p.data) k where k in ('photo','before','after')) as files from ${kind} a left join private_details p on p.ref=a.id and p.kind=$1
+ where $2::boolean or (not a.deleted and ($3::boolean or a.owner=$4)) order by a.id desc`,
+      [kind, admin, !personalTrade(kind), me.id],
     )
     for (const { files, ...record } of rows) {
       for (const field of files) record.data[field] = photoPath(kind, record.id, field)
@@ -82,7 +87,6 @@ export async function snapshot(q: Query, me: Profile) {
   }
 }
 function validateField(type: string | string[] | undefined, value: unknown) {
-  if (type === 'tech') return id.parse(value)
   if (Array.isArray(type)) return z.enum(type).parse(value)
   if (type === 'number' || type === 'money')
     return z.number().int().min(0).max(999999999999).parse(value)
@@ -96,68 +100,44 @@ function validateField(type: string | string[] | undefined, value: unknown) {
 export async function saveRecord(q: Query, me: Profile, input: any) {
   const kind = z.enum(kinds).parse(input.kind)
   const admin = me.role === 'admin'
+  const denied = contactFor(me, kind)
+  if (denied) check(false, denied)
   const recordId = id.optional().parse(input.id)
   const [old] = recordId
     ? await q(`select * from ${kind} where id=$1 and not deleted for update`, [recordId])
     : []
-  check(!recordId || old, 'Không tìm thấy bản ghi.')
+  check(!recordId || (old && (admin || !personalTrade(kind) || old.owner === me.id)), 'Không tìm thấy bản ghi.')
   check(!old || old.version === input.version, 'Dữ liệu đã thay đổi. Vui lòng mở lại.')
-  const owner = old?.owner ?? (admin ? id.parse(input.owner) : me.id)
-  if (!old && owner !== me.id)
-    check(
-      (await q('select id from profiles where id=$1 and state=1 and not deleted', [owner])).length,
-      'Nhân viên không hoạt động.',
-    )
-  const progress = owner !== me.id && !admin
-  if (!admin) {
-    check(!old?.confirmed, 'Dữ liệu đã được khóa.')
-    if (progress)
-      check(kind === 'repair_orders' && me.tech && me.dept === 'Kỹ thuật' && old?.data.tech === me.id)
-    if (kind === 'marketing_tasks') check(me.dept === 'Marketing')
-  }
+  const owner = old?.owner ?? me.id
+  if (!admin) check(!old?.confirmed, 'Dữ liệu đã được khóa.')
   const values = z.record(z.string(), z.union([z.string(), z.number()])).parse(input.data)
   const schema = fields[kind]
-  for (const key of Object.keys(values))
-    check(Object.hasOwn(schema, key) && (!progress || schema[key].progress))
-  const data: Values = progress ? { ...old.data } : {}
+  for (const key of Object.keys(values)) check(Object.hasOwn(schema, key))
+  const data: Values = kind === 'marketing_tasks'
+    ? {}
+    : { ...old?.data, at: old?.data.at || local().slice(0, 16) }
+  // A legacy batch held a unit price. The simplified form submits its entire amount.
+  if (old?.data.qty) delete data.qty
   const hidden: Values = {}
   for (const [key, f] of Object.entries(schema)) {
-    if (progress && !f.progress) continue
     const value = values[key]
     if (value === undefined || value === '') {
-      check(!f.required, 'Vui lòng nhập ' + f.label)
+      check(!f.required && (!f.requiredOnCreate || old), 'Vui lòng nhập ' + f.label)
+      if (key === 'payment' && value === '') delete data.payment
       continue
     }
     const target = f.private ? hidden : data
     target[key] = validateField(f.type, value)
   }
-  if (data.qty)
-    check(
-      Number(data.qty) <= 1000 && Number.isSafeInteger(Number(data.price) * Number(data.qty)),
-      'Số lượng hoặc đơn giá quá lớn.',
-    )
-  if (schema.qty) check(data.qty, 'Số lượng phải lớn hơn 0.')
-  if (data.tech !== old?.data.tech && data.tech)
-    check(
-      (
-        await q(
-          "select id from profiles where id=$1 and dept='Kỹ thuật' and tech and state=1 and not deleted",
-          [id.parse(data.tech)],
-        )
-      ).length,
-      'Kỹ thuật viên không hợp lệ.',
-    )
-  if (kind === 'repair_orders' && data.status === statuses[7])
-    check(data.returned, 'Vui lòng nhập ngày trả máy.')
   if (kind === 'sales')
     check(
       !(
         await q(
-          "select id from sales where upper(trim(data->>'imei'))=upper($1) and not deleted and id<>$2",
-          [data.imei, recordId || 0],
+          "select id from sales where owner=$3 and upper(trim(data->>'imei'))=upper($1) and not deleted and id<>$2 and left(data->>'at',7)=$4",
+          [data.imei, recordId || 0, owner, String(data.at).slice(0, 7)],
         )
       ).length,
-      'IMEI / Serial đã có trong giao dịch bán.',
+      'IMEI / Serial đã có trong danh sách bán hàng của bạn trong tháng này.',
     )
   if (!admin) await member(q, me.id)
   const [row] = old
@@ -165,23 +145,14 @@ export async function saveRecord(q: Query, me: Profile, input: any) {
     : await q(`insert into ${kind}(owner,data) values($1,$2) returning id`, [owner, data])
   await q('reset role')
   check(row)
-  if (!progress)
+  if (kind === 'marketing_tasks' || !old)
     await q(
       `insert into private_details(kind,ref,owner,data) values($1,$2,$3,$4)
        on conflict(kind,ref) do update set data=excluded.data || jsonb_strip_nulls(jsonb_build_object(
-         'photo', private_details.data->'photo',
-         'before', private_details.data->'before',
-         'after', private_details.data->'after'
+         'photo', private_details.data->'photo'
        ))`,
       [kind, row.id, owner, hidden],
     )
-  if (kind === 'repair_orders')
-    await q('insert into repair_updates(owner,ref,status,detail) values($1,$2,$3,$4)', [
-      me.id,
-      row.id,
-      data.status,
-      data,
-    ])
   await event(
     q,
     me.id,
@@ -190,41 +161,35 @@ export async function saveRecord(q: Query, me: Profile, input: any) {
       ' · ' +
       code(kind, row.id) +
       ' · ' +
-      data.name +
-      (data.status ? ' · ' + data.status : ''),
+      data.name,
     kind + '/' + row.id,
-    progress ? owner : Number(data.tech) || owner,
+    owner,
   )
   return row
 }
-export async function punch(q: Query, me: Profile, finish: boolean) {
-  const [s] = await q('select * from work_shifts where id=$1', [me.shift])
-  const label = s.name + ' · ' + s.start.slice(0, 5) + ' – ' + s.finish.slice(0, 5)
-  const [row] = finish
-    ? await q(
-        `update attendance set finish=localtime(0),mark=case when localtime(0)<$2::time and mark=$3 then $4 else mark end
- where owner=$1 and day=current_date and start is not null and finish is null and not deleted returning id`,
-        [me.id, s.finish, marks[0], marks[2]],
-      )
-    : await q(
-        `insert into attendance(owner,day,start,mark,shift) values($1,current_date,localtime(0),case when localtime(0)>$2::time then $3 else $4 end,$5)
- on conflict do nothing returning id`,
-        [me.id, s.start, marks[1], marks[0], label],
-      )
-  check(row, 'Đã chấm công hoặc ca làm không hợp lệ.')
-  await event(q, me.id, finish ? 'Chấm công tan làm' : 'Chấm công vào làm', 'attendance/' + row.id)
+export async function punch(q: Query, me: Profile) {
+  const [row] = await q(
+    `insert into attendance(owner,day,start,mark) values($1,current_date,localtime(0),$2)
+     on conflict(owner,day) where not deleted do update
+       set start=excluded.start,finish=null,mark=excluded.mark
+       where attendance.start is null and attendance.mark=$3
+     returning id`,
+    [me.id, marks[0], marks[6]],
+  )
+  check(row, 'Hôm nay bạn đã chấm công hoặc đã được ghi nhận nghỉ.')
+  await event(q, me.id, 'Chấm công vào làm', 'attendance/' + row.id)
 }
 export const correction = z
   .object({
     day,
-    start: z.union([time, z.literal('')]),
-    finish: z.union([time, z.literal('')]),
+    start: z.union([time, z.literal('')]).default(''),
+    finish: z.union([time, z.literal('')]).default(''),
     mark: z.enum(marks),
     note: z.string().trim().min(1).max(500),
   })
   .refine((d) => !d.finish || (d.start && d.finish > d.start))
   .refine((d) =>
-    (d.mark.startsWith('Nghỉ ') && d.mark !== marks[5]) || d.mark === marks[6] ? !d.start : !!d.start,
+    d.mark === marks[0] || ((d.mark.startsWith('Nghỉ ') && d.mark !== marks[5]) || d.mark === marks[6] ? !d.start : !!d.start),
   )
 export async function adjust(q: Query, uid: number, input: unknown) {
   const d = correction.parse(input)

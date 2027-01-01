@@ -8,7 +8,7 @@ import { X509Certificate } from 'node:crypto'
 import pg from 'pg'
 import { member } from './work.ts'
 import { prepareStore } from './setup.ts'
-import { statuses, marks } from '../shared/model.ts'
+import { marks } from '../shared/model.ts'
 
 test('Session pooler Supabase dùng CA riêng và xác minh tên máy chủ', () => {
   const local = 'postgresql://localhost/postgres'
@@ -62,6 +62,7 @@ test('PD Store · API và phân quyền PostgreSQL', async (t) => {
   const firstAdmin = { ADMIN_USER: 'admin', ADMIN_PHONE: '0900000000', ADMIN_PASSWORD: password }
   await prepareStore(db, firstAdmin)
   await prepareStore(db, {})
+  await db.migrate()
   await prepareStore(db, { ...firstAdmin, ADMIN_PASSWORD: 'different-on-restart' })
   await db.transaction(async (q) => {
     assert.equal((await q("select id from profiles where role='admin'")).length, 1)
@@ -108,20 +109,23 @@ test('PD Store · API và phân quyền PostgreSQL', async (t) => {
   await b('login', { login: 'tech', password })
   await a('profile', { ...profile, role: 'admin' }, 400)
   await a('shift', { name: 'abc', start: '08:00', finish: '17:00' }, 400)
+  await admin('punch', {}, 400)
   await a('punch', { finish: false, start: '01:23' })
-  await a('punch', { finish: false }, 400)
+  await a('punch', {}, 400)
+  await a('punch', { finish: true }, 400)
+  const clocked = (await a('state')).attendance[0]
+  assert.equal(clocked.mark, marks[0])
+  assert.ok(clocked.start)
+  assert.equal(clocked.finish, null)
   const other = await b('state')
   assert.equal(other.attendance.length, 0)
   assert(!other.people.some((p: any) => p.phone || p.password))
   const data = {
-    at: '2026-06-01T10:00',
     name: 'iPhone 15',
-    condition: 'Mới',
     imei: 'AB123',
-    qty: 1,
+    condition: 'Máy mới, nguyên hộp',
     price: 10000000,
     payment: 'Tiền mặt',
-    customer: 'Bảo mật',
   }
   const image = 'data:image/jpeg;base64,YWJj'
   const sale = { kind: 'sales', owner: 2, data }
@@ -141,11 +145,13 @@ test('PD Store · API và phân quyền PostgreSQL', async (t) => {
   assert.equal(await a(photo.slice(5)), 'abc')
   await b(photo.slice(5), undefined, 400)
   await admin(photo.slice(5))
-  const record = (await b('state')).records[0]
-  assert.equal(record.data.photo, undefined)
-  assert.equal(record.owner, employee.id)
-  assert.equal(record.data.customer, undefined)
-  assert.equal((await a('state')).records[0].data.customer, data.customer)
+  assert.deepEqual((await b('state')).records, [])
+  const own = (await a('state')).records[0]
+  assert.equal(own.owner, employee.id)
+  assert.equal(own.data.price, data.price)
+  assert.equal(own.data.condition, data.condition)
+  assert.ok(own.data.at)
+  assert.equal((await admin('state')).records[0].owner, employee.id)
   const update = { ...sale, id: row.id, version: 1 }
   await b('record', update, 400)
   await b('archive', { kind: 'sales', id: row.id, value: true }, 400)
@@ -164,44 +170,66 @@ test('PD Store · API và phân quyền PostgreSQL', async (t) => {
   await db.transaction(async (q) => {
     await member(q, 2)
     assert.deepEqual(await q('select data from private_details'), [])
+    assert.deepEqual(await q('select id from sales'), [])
     assert.deepEqual(await q("update sales set data='{}' returning id"), [])
   })
   const repairInput = {
     kind: 'repair_orders',
-    data: {
-      at: data.at,
-      name: data.name,
-      imei: data.imei,
-      condition: data.condition,
-      customer: 'Khách',
-      phone: staff.phone,
-      fault: 'Loa',
-      tech: 2,
-      status: statuses[0],
-    },
+    data: { ...data, condition: 'Loa bị rè', repairRequest: 'Thay loa ngoài' },
   }
-  await a('record', { ...repairInput, data: { ...repairInput.data, before: image } }, 400)
-  const repair = await a('record', repairInput)
-  const progress = { kind: 'repair_orders', id: repair.id, version: 1, data: { status: statuses[2] } }
-  await b('record', { ...progress, data: { ...progress.data, name: 'Máy khác' } }, 400)
-  await b('record', { ...progress, data: { ...progress.data, after: image } }, 400)
-  await b('record', progress)
-  const job = (await a('state')).records.find((r: any) => r.kind === 'repair_orders')
-  assert.equal(job.data.customer, 'Khách')
-  assert.equal(job.data.status, statuses[2])
-  assert.equal(job.data.after, undefined)
-  await b('record', { ...progress, version: 2, data: { status: statuses[7], returned: '2026-06-01' } })
-  const updates = await db.transaction((q) =>
-    q('select status from repair_updates where ref=$1 order by id', [repair.id]),
+  const technician = client(), marketer = client(), colleague = client()
+  await db.transaction(async (q) => {
+    await addUser(q, { ...staff, username: 'tech2', phone: '0900000006', dept: 'Kỹ thuật' }, 1)
+    await addUser(q, { ...staff, username: 'ads1', phone: '0900000007', dept: 'Marketing' }, 1)
+    await addUser(q, { ...staff, username: 'ads2', phone: '0900000008', dept: 'Marketing' }, 1)
+  })
+  await technician('login', { login: 'tech2', password })
+  await marketer('login', { login: 'ads1', password })
+  await colleague('login', { login: 'ads2', password })
+  await a('record', repairInput, 400)
+  await marketer('record', repairInput, 400)
+  await b('record', { kind: 'repair_orders', data }, 400)
+  await b('record', { ...repairInput, data: { ...repairInput.data, tech: 2 } }, 400)
+  const repair = await b('record', repairInput)
+  const job = (await technician('state')).records.find((r: any) => r.kind === 'repair_orders' && r.id === repair.id)
+  assert.equal(job.data.condition, 'Loa bị rè')
+  assert.equal(job.data.repairRequest, 'Thay loa ngoài')
+  // A repair saved before these fields existed must still be editable.
+  await db.transaction((q) =>
+    q("update repair_orders set data=data-'condition'-'repairRequest' where id=$1", [repair.id]),
   )
-  assert.deepEqual(updates.map((u) => u.status), [statuses[0], statuses[2], statuses[7]])
+  const legacy = { name: data.name, imei: data.imei, price: 200000, payment: data.payment }
+  await b('record', { kind: 'repair_orders', id: repair.id, version: 1, data: legacy })
+  const edited = (await b('state')).records.find((r: any) => r.kind === 'repair_orders' && r.id === repair.id)
+  assert.equal(edited.data.price, legacy.price)
+  assert.equal(edited.data.condition, undefined)
+  await technician('record', { ...repairInput, id: repair.id, version: 2 })
+  await b('record', { ...repairInput, id: repair.id, version: 2 }, 400)
+  await a('record', { ...repairInput, id: repair.id, version: 3 }, 400)
+  await technician('archive', { kind: 'repair_orders', id: repair.id, value: true }, 400)
+  const repair2 = await technician('record', { ...repairInput, data: { ...repairInput.data, imei: 'TEAM-2' } })
+  const repairs = (await b('state')).records.filter((r: any) => r.kind === 'repair_orders')
+  assert.deepEqual(repairs.map((r: any) => r.id), [repair2.id, repair.id])
+  assert.equal(repairs[1].owner, 2)
+  assert.equal(repairs[1].version, 3)
+  assert.deepEqual((await a('state')).records.filter((r: any) => r.kind === 'repair_orders'), [])
+  await admin('record', repairInput)
+  assert.equal((await technician('state')).records.filter((r: any) => r.kind === 'repair_orders').length, 3)
+  await b('record', sale)
+  const second = (await b('state')).records.filter((r: any) => r.kind === 'sales')
+  assert.equal(second.length, 1)
+  assert.equal(second[0].owner, 2)
+  assert.equal(second[0].data.imei, data.imei)
+  assert.equal((await a('state')).records.filter((r: any) => r.kind === 'sales').length, 1)
   await a('request', {
     kind: 'attendance',
-    data: { day: '2025-01-02', start: '08:00', finish: '17:00', mark: marks[0], note: 'Quên chấm' },
+    data: { day: '2025-01-02', mark: marks[0], note: 'Quên chấm' },
   })
   const request = (await admin('state')).requests[0]
   await admin('review', { id: request.id, approve: true })
-  assert.ok((await a('state')).attendance.some((r: any) => r.day === '2025-01-02'))
+  const adjusted = (await a('state')).attendance.find((r: any) => r.day === '2025-01-02')
+  assert.equal(adjusted.mark, marks[0])
+  assert.equal(adjusted.finish, null)
   await admin('reset', { id: employee.id, password: 'temporary' })
   await deliver()
   assert.equal((await db.transaction((q) => q('select token from webpush_clients'))).length, 0)
@@ -228,25 +256,94 @@ test('PD Store · API và phân quyền PostgreSQL', async (t) => {
   }
   await a('record', task, 400)
   await admin('record', { ...task, data: { ...task.data, photo: image } }, 400)
-  const campaign = await admin('record', task)
-  assert.ok(
-    (await a('state')).records.find((r: any) => r.kind === 'marketing_tasks' && r.id === campaign.id),
-  )
-  await a('record', { ...task, id: campaign.id, version: 1 }, 400)
+  await b('record', task, 400)
+  const campaign = await marketer('record', { ...task, data: { ...task.data, note: 'Chung phòng' } })
+  const shared = (await colleague('state')).records.find((r: any) => r.kind === 'marketing_tasks' && r.id === campaign.id)
+  assert.equal(shared.data.note, 'Chung phòng')
+  assert.notEqual(shared.owner, employee.id)
+  await colleague('record', { ...task, id: campaign.id, version: 1, data: { ...task.data, name: 'Cùng sửa' } })
+  const nextCampaign = await colleague('record', task)
+  const ads = (await marketer('state')).records.filter((r: any) => r.kind === 'marketing_tasks')
+  assert.ok(ads.some((r: any) => r.id === nextCampaign.id))
+  assert.ok(ads.some((r: any) => r.id === campaign.id && r.data.name === 'Cùng sửa'))
+  await admin('record', task)
+  assert.ok(!(await a('state')).records.some((r: any) => r.kind === 'marketing_tasks'))
+  assert.ok(!(await b('state')).records.some((r: any) => r.kind === 'marketing_tasks'))
+  await a('record', { ...task, id: campaign.id, version: 2 }, 400)
+  await db.transaction(async (q) => {
+    await member(q, employee.id)
+    assert.deepEqual(await q('select id from repair_orders'), [])
+    assert.deepEqual(await q('select id from marketing_tasks'), [])
+    assert.deepEqual(await q("update repair_orders set data='{}' returning id"), [])
+  })
+  // A department transfer revokes shared access on the next request, even for the creator.
+  await admin('profile', { ...profile, id: job.owner, dept: 'Marketing' })
+  const moved = (await b('state')).records
+  assert.ok(!moved.some((r: any) => r.kind === 'repair_orders'))
+  assert.ok(moved.some((r: any) => r.kind === 'marketing_tasks' && r.id === campaign.id))
+  assert.ok(moved.some((r: any) => r.kind === 'sales' && r.owner === job.owner))
+  await b('record', { ...repairInput, id: repair.id, version: 3 }, 400)
+  await b('archive', { kind: 'repair_orders', id: repair.id, value: true }, 400)
+  await admin('profile', { ...profile, id: job.owner, dept: 'Kỹ thuật' })
   const purchase = {
     kind: 'purchases',
     data: {
-      at: data.at,
       name: data.name,
       imei: 'TM01',
-      condition: 'Tốt',
-      functionality: 'Tốt',
-      qty: 1,
+      condition: 'Xước viền',
+      payment: data.payment,
       price: 5000000,
     },
   }
   await a('record', { ...purchase, data: { ...purchase.data, photo: image } }, 400)
-  await a('record', purchase)
+  const bought = await a('record', purchase)
+  const saved = (await a('state')).records.find((r: any) => r.kind === 'purchases' && r.id === bought.id)
+  assert.equal(saved.data.condition, purchase.data.condition)
+  const draft = {
+    name: data.name,
+    imei: 'TM-CHUA-THANH-TOAN',
+    condition: purchase.data.condition,
+    price: purchase.data.price,
+  }
+  await a('record', { ...purchase, data: { ...draft, payment: 'Thẻ' } }, 400)
+  const partial = await a('record', { ...purchase, data: draft })
+  const pending = (await a('state')).records.find((r: any) => r.kind === 'purchases' && r.id === partial.id)
+  assert.equal(pending.data.payment, undefined)
+  const edit = { ...purchase, id: partial.id, version: pending.version }
+  await a('record', { ...edit, data: { ...draft, payment: 'Chuyển khoản' } })
+  await a('record', { ...edit, version: 2, data: { ...draft, payment: '' } })
+  const visiblePurchases = async () =>
+    (await a('state')).records.filter((r: any) => r.kind === 'purchases')
+  assert.equal((await visiblePurchases()).find((r: any) => r.id === partial.id).data.payment, undefined)
+  const archivePurchase = { kind: 'purchases', id: partial.id, value: true }
+  await b('archive', archivePurchase, 400)
+  await a('confirm', archivePurchase, 400)
+  await a('archive', archivePurchase)
+  await a('archive', { ...archivePurchase, value: false }, 400)
+  await a('archive', { ...archivePurchase, id: bought.id })
+  assert.equal((await visiblePurchases()).length, 0)
+  await admin('archive', { ...archivePurchase, value: false })
+  assert.equal((await visiblePurchases()).length, 1)
+  await a('archive', { kind: 'profiles', id: employee.id, value: true }, 400)
+  for (const user of [b, marketer, admin]) {
+    await user('record', purchase)
+    await user('record', { kind: 'sales', data: { ...data, imei: 'MONTHLY' } })
+  }
+  for (const user of [b, marketer]) {
+    const state = await user('state')
+    const trades = state.records.filter((r: any) => ['sales', 'purchases'].includes(r.kind))
+    assert.ok(trades.some((r: any) => r.kind === 'sales'))
+    assert.ok(trades.some((r: any) => r.kind === 'purchases'))
+    assert.ok(trades.every((r: any) => r.owner === state.me.id))
+  }
+  await b('record', { ...purchase, id: partial.id, version: 5 }, 400)
+  await db.transaction((q) =>
+    q("update sales set data=jsonb_set(data,'{at}',to_jsonb('2020-01-05T12:00'::text)) where data->>'imei'='MONTHLY' and owner=2"),
+  )
+  const monthlySale = { kind: 'sales', data: { ...data, imei: 'MONTHLY' } }
+  await b('record', monthlySale)
+  await b('record', monthlySale, 400)
+  assert.equal((await b('state')).records.filter((r: any) => r.kind === 'sales' && r.data.imei === 'MONTHLY').length, 2)
   await admin('archive', { kind: 'sales', id: row.id, value: true })
   assert.equal((await a('state')).records.filter((r: any) => r.kind === 'sales').length, 0)
   await admin('archive', { kind: 'sales', id: row.id, value: false })

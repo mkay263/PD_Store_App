@@ -1,6 +1,7 @@
 import { download } from './excel'
 import React, { useState } from 'react'
 import {
+  LockKeyhole,
   Plus,
   FileDown,
   ChevronLeft,
@@ -17,16 +18,17 @@ import {
 } from 'lucide-react'
 import {
   modules,
-  kinds,
   local,
   dateVN,
   code,
   fields,
+  contactFor,
+  personalTrade,
+  paymentMethods,
+  isDeviceComplete,
   marks,
-  statuses,
   money,
   total,
-  hours,
   days,
   departments,
   states,
@@ -47,7 +49,8 @@ const isAdmin = (s: Snapshot) => s.me.role === 'admin'
 const staff = (s: Snapshot) =>
   s.people.filter((p) => !p.deleted && p.state === 1 && p.role === 'employee')
 const name = (s: Snapshot, id: number) => s.people.find((p) => p.id === id)?.name || 'Đã xóa'
-const count = (rows: RecordData[], key: string) => rows.reduce((n, r) => n + Number(r.data[key] || 0), 0)
+const count = (rows: RecordData[], key: string) =>
+  rows.reduce((n, r) => n + Number(r.data[key] ?? (key === 'qty' ? 1 : 0)), 0)
 const sum = (rows: RecordData[]) => rows.reduce((n, r) => n + total(r.data), 0)
 function People({ s, value }: { s: Snapshot; value?: number }) {
   return (
@@ -65,36 +68,30 @@ function People({ s, value }: { s: Snapshot; value?: number }) {
 export function WorkForm({ s, kind, current: r, send, archive, edit, go }: FormProps) {
   const admin = isAdmin(s)
   const owner = r?.owner || s.me.id
-  const progress = !admin && owner !== s.me.id
-  const canEdit =
-    admin ||
-    ((!progress || (kind === 'repair_orders' && s.me.tech && r?.data.tech === s.me.id)) &&
-      !(kind === 'marketing_tasks' && s.me.dept !== 'Marketing'))
+  const marketing = kind === 'marketing_tasks'
+  const canEdit = admin || !personalTrade(kind) || owner === s.me.id
   const [version] = useState(r?.version)
-  const [data, set] = useState<Values>(
-    r?.data || {
-      at: local().slice(0, kind === 'marketing_tasks' ? 10 : 16),
-      ...(kind === 'sales' || kind === 'purchases' ? { qty: 1 } : {}),
-      ...(kind === 'repair_orders' ? { status: statuses[0] } : {}),
-    },
-  )
+  const [data, set] = useState<Values>(() => {
+    if (!r) return marketing ? { at: today() } : {}
+    if (marketing) return r.data
+    const values: Values = { ...r.data, price: r.data.price === undefined ? '' : total(r.data) }
+    if (edit && !paymentMethods.includes(String(values.payment))) delete values.payment
+    return values
+  })
   const [waiting, wait] = useState(false)
   const schema = fields[kind]
   async function save(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault()
-    const form = new FormData(e.currentTarget)
     wait(true)
     try {
       const values: Values = {}
-      for (const [key, f] of Object.entries(schema)) {
-        if (progress && !f.progress) continue
-        if (data[key] !== undefined && data[key] !== '') values[key] = data[key]
+      for (const key of Object.keys(schema)) {
+        if (data[key] !== undefined && (data[key] !== '' || key === 'payment')) values[key] = data[key]
       }
       await send('record', {
         kind,
         id: r?.id,
         version,
-        owner: Number(form.get('owner') || owner),
         data: values,
       })
     } catch (e: any) {
@@ -104,21 +101,14 @@ export function WorkForm({ s, kind, current: r, send, archive, edit, go }: FormP
     }
   }
   const entries = Object.entries(schema)
-  const summary =
-    kind === 'sales' || kind === 'purchases' ? (
-      <strong>Tổng cộng · {money(total(data))}</strong>
-    ) : kind === 'repair_orders' && data.price !== undefined ? (
-      <strong>Còn lại · {money(Number(data.price) - Number(data.paid || 0))}</strong>
-    ) : null
   if ((!edit || !canEdit || (r?.confirmed && !admin)) && r)
     return (
       <>
-        <p>
-          {name(s, owner)} · {r.confirmed ? 'Đã xác nhận' : 'Chưa xác nhận'}
-        </p>
+        {marketing && <p>{name(s, owner)} · {r.confirmed ? 'Đã xác nhận' : 'Chưa xác nhận'}</p>}
         <dl>
+          {!marketing && <div><dt>Ngày tạo</dt><dd>{dateVN(String(data.at))}</dd></div>}
           {entries
-            .filter(([k]) => data[k] !== undefined)
+            .filter(([k]) => !marketing || data[k] !== undefined)
             .map(([k, f]) => (
               <div key={k}>
                 <dt>{f.label}</dt>
@@ -133,32 +123,23 @@ export function WorkForm({ s, kind, current: r, send, archive, edit, go }: FormP
                 </dd>
               </div>
             ))}
-          {Object.entries({
-            photo: kind === 'marketing_tasks' ? 'Ảnh minh chứng' : 'Ảnh máy',
-            before: 'Ảnh tiếp nhận',
-            after: 'Ảnh sau sửa',
-          }).map(([key, label]) =>
-            data[key] ? (
-              <div key={key}>
-                <dt>{label}</dt>
-                <dd>
-                  <img className="photo" src={String(data[key])} alt={label} />
-                </dd>
-              </div>
-            ) : null,
+          {marketing && data.photo && (
+            <div>
+              <dt>Ảnh minh chứng</dt>
+              <dd><img className="photo" src={String(data.photo)} alt="Ảnh minh chứng" /></dd>
+            </div>
           )}
         </dl>
-        {summary}
         <div className="row wrap actions">
+          {(admin || (!marketing && owner === s.me.id)) && (
+            <button className="danger" onClick={() => archive(kind, r.id)}>
+              Xóa
+            </button>
+          )}
           {admin && (
-            <>
-              <button className="danger" onClick={() => archive(kind, r.id)}>
-                Xóa
-              </button>
-              <button onClick={() => send('confirm', { kind, id: r.id, value: !r.confirmed })}>
-                {r.confirmed ? 'Mở khóa' : 'Xác nhận'}
-              </button>
-            </>
+            <button onClick={() => send('confirm', { kind, id: r.id, value: !r.confirmed })}>
+              {r.confirmed ? 'Mở khóa' : 'Xác nhận'}
+            </button>
           )}
           {canEdit &&
             (r.confirmed && !admin ? (
@@ -180,7 +161,7 @@ export function WorkForm({ s, kind, current: r, send, archive, edit, go }: FormP
               </form>
             ) : (
               <button className="primary" onClick={() => go(kind + '/' + r.id + '/edit')}>
-                {progress ? 'Cập nhật tiến độ' : 'Chỉnh sửa'}
+                Chỉnh sửa
               </button>
             ))}
         </div>
@@ -188,21 +169,11 @@ export function WorkForm({ s, kind, current: r, send, archive, edit, go }: FormP
     )
   return (
     <form onSubmit={save}>
-      {admin && !r ? (
-        <label>
-          Nhân viên
-          <People s={s} />
-        </label>
-      ) : (
-        <p>
-          {name(s, owner)} · {modules[kind]}
-        </p>
-      )}
+      {!marketing && <p>Ngày tạo · {dateVN(String(r?.data.at || today()))}</p>}
       <div className="grid2">
         {entries.map(([key, f]) => {
-          if (progress && !f.progress) return null
           const props = {
-            required: f.required,
+            required: f.required || (f.requiredOnCreate && !r),
             name: key,
             'aria-label': f.label,
             value: data[key] ?? '',
@@ -210,7 +181,7 @@ export function WorkForm({ s, kind, current: r, send, archive, edit, go }: FormP
               set({
                 ...data,
                 [key]:
-                  e.target.value !== '' && ['money', 'number', 'tech'].includes(String(f.type))
+                  e.target.value !== '' && ['money', 'number'].includes(String(f.type))
                     ? Number(e.target.value)
                     : e.target.value,
               }),
@@ -219,30 +190,22 @@ export function WorkForm({ s, kind, current: r, send, archive, edit, go }: FormP
           return (
             <div key={key} className="field">
               {f.label}
-              {f.required ? ' *' : ''}
+              {props.required ? ' *' : ''}
               {f.type === 'money' ? ' (₫)' : ''}
               {Array.isArray(f.type) ? (
                 <select {...props}>
-                  <option value="">Chọn…</option>
+                  <option value="">{key === 'payment' ? 'Chưa chọn' : 'Chọn…'}</option>
+                  {(key !== 'payment' && data[key] && !f.type.includes(String(data[key]))) ? (
+                    <option value={String(data[key])}>{data[key]}</option>
+                  ) : null}
                   {f.type.map((v) => (
                     <option key={v}>{v}</option>
                   ))}
                 </select>
-              ) : f.type === 'tech' ? (
-                <select {...props}>
-                  <option value="">Chưa phân công</option>
-                  {s.people
-                    .filter((p) => p.dept === 'Kỹ thuật' && p.state === 1 && p.tech && !p.deleted)
-                    .map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.name}
-                      </option>
-                    ))}
-                </select>
               ) : (
                 <input
                   {...props}
-                  min={numeric ? (key === 'qty' ? 1 : 0) : undefined}
+                  min={numeric ? 0 : undefined}
                   type={numeric ? 'number' : f.type || 'text'}
                 />
               )}
@@ -250,7 +213,6 @@ export function WorkForm({ s, kind, current: r, send, archive, edit, go }: FormP
           )
         })}
       </div>
-      {summary}
       <button className="primary" disabled={waiting}>
         Lưu dữ liệu
       </button>
@@ -258,23 +220,26 @@ export function WorkForm({ s, kind, current: r, send, archive, edit, go }: FormP
   )
 }
 function display(s: Snapshot, kind: Kind, k: string, v: string | number) {
-  if (v === undefined) return '—'
+  if (v === undefined || v === '') return k === 'payment' ? 'Chưa chọn' : '—'
   const f = fields[kind][k]
   if (f.type === 'url') return String(v)
-  if (f.type === 'tech') return name(s, Number(v))
   if (f.type === 'money') return money(Number(v))
   if (f.type === 'date' || f.type === 'datetime-local')
     return dateVN(String(v)) + ' ' + String(v).slice(11, 16)
   return v
 }
-function useFilter(s: Snapshot, initial: string) {
+function useFilter(s: Snapshot, initial: string, personal = false) {
   const [start, from] = useState(initial),
     [end, to] = useState(initial ? today() : ''),
     [who, user] = useState(''),
     [dept, department] = useState(''),
     [query, search] = useState(''),
     [status, filter] = useState('')
+  const currentMonth = today().slice(0, 7)
+  const [period, setMonth] = useState('')
+  const month = period || currentMonth
   function match(day: string, id: number) {
+    if (personal) return (isAdmin(s) || id === s.me.id) && day.slice(0, 7) === month
     return (
       (!start || day >= start) &&
       (!end || day <= end) &&
@@ -282,7 +247,17 @@ function useFilter(s: Snapshot, initial: string) {
       (!dept || s.people.some((p) => p.id === id && p.dept === dept))
     )
   }
-  const filters = (
+  const filters = personal ? (
+    <label>
+      Tháng giao dịch
+      <input
+        type="month"
+        value={month}
+        max={currentMonth}
+        onChange={(e) => setMonth(e.target.value === currentMonth ? '' : e.target.value)}
+      />
+    </label>
+  ) : (
     <>
       <label>
         Từ ngày
@@ -339,13 +314,20 @@ function useFilter(s: Snapshot, initial: string) {
         (!status ||
           r.data.status === status ||
           (r.confirmed ? 'Đã xác nhận' : 'Chưa xác nhận') === status) &&
-        [r.data.name, r.data.imei, code(r.kind, r.id), name(s, r.owner), r.data.customer]
+        [
+          r.data.name, r.data.imei, code(r.kind, r.id), r.data.payment,
+          r.data.condition, r.data.repairRequest,
+          isAdmin(s) || r.kind === 'marketing_tasks' ? name(s, r.owner) : '',
+        ]
           .join(' ')
           .toLowerCase()
           .includes(query.toLowerCase()),
     )
     .sort((a, b) => String(b.data.at).localeCompare(String(a.data.at)))
   return {
+    month,
+    currentMonth,
+    setMonth,
     start,
     end,
     from,
@@ -403,6 +385,43 @@ function exportButton(label: string, head: string[], rows: Row[]) {
     </button>
   )
 }
+function MonthlyTrades({ s, go, list, head, rows, month }: Props & {
+  list: RecordData[]
+  head: string[]
+  rows: Row[]
+  month: string
+}) {
+  const groups = new Map<number, { records: RecordData[]; rows: Row[] }>()
+  list.forEach((record, i) => {
+    const group = groups.get(record.owner) ?? { records: [], rows: [] }
+    group.records.push(record)
+    group.rows.push(rows[i])
+    groups.set(record.owner, group)
+  })
+  const owners = [...groups.keys()].sort((a, b) => name(s, a).localeCompare(name(s, b), 'vi'))
+  return (
+    <section className="monthly-trades">
+      <h3>Tháng {month.slice(5)} / {month.slice(0, 4)}</h3>
+      {!owners.length && <p className="empty">Chưa có phiếu</p>}
+      {owners.map((id) => {
+        const { records, rows } = groups.get(id)!
+        return (
+          <details key={id} open={owners.length === 1}>
+            <summary>
+              <strong>{name(s, id)}</strong>
+              <span>{records.length} phiếu · {money(sum(records))}</span>
+            </summary>
+            <Table head={head} rows={rows}
+              open={(i) => go(records[i].kind + '/' + records[i].id)}
+              rowClass={(i) => isDeviceComplete(records[i]) ? 'device-complete' : 'device-incomplete'}
+            />
+          </details>
+        )
+      })}
+    </section>
+  )
+}
+
 export function Report({
   s,
   go,
@@ -416,32 +435,32 @@ export function Report({
     performance: 'Hiệu suất nhân viên',
   }
   const [key, set] = useState(page === 'reports' ? 'sales' : page)
-  const f = useFilter(s, page === 'reports' ? today().slice(0, 7) + '-01' : '')
+  const personal = personalTrade(page)
+  const grouped = personal && isAdmin(s)
+  const f = useFilter(s, page === 'reports' ? today().slice(0, 7) + '-01' : '', personal)
   const k = key as Kind
   const list = f.records.filter((r) => r.kind === k)
-  const cols = Object.keys(fields[k] || {})
   const employees = s.people.filter(
     (p) =>
       !p.deleted &&
       f.match(f.start || f.end, p.id) &&
       p.name.toLowerCase().includes(f.query.toLowerCase()),
   )
-  const attendance = s.attendance.filter(
-    (a) => !a.deleted && f.match(a.day, a.owner) && (!f.status || f.status === a.mark),
-  )
-  let head: string[], rows: Row[], exportRows: Row[], exportHead: string[]
+  const attendance = s.attendance.filter((a) => !a.deleted && f.match(a.day, a.owner))
+  let head: string[], rows: Row[]
+  let exportRows: Row[] | undefined, exportHead: string[] | undefined
   let open: ((i: number) => void) | undefined
+  let rowClass: ((i: number) => string) | undefined
   if (key === 'performance') {
     head = [
       'Nhân viên',
       'Ngày công',
-      'Giờ làm',
       'Máy bán',
       'Doanh số',
       'Máy thu',
       'Tiền thu',
       'Sửa chữa',
-      'Marketing',
+      'Quảng cáo',
       'Lượt xem',
       'Tương tác',
       'Khách tiềm năng',
@@ -456,7 +475,6 @@ export function Report({
       return [
         p.name,
         att.reduce((n, a) => n + days(a), 0),
-        Number(att.reduce((n, a) => n + hours(a), 0).toFixed(2)),
         count(sales, 'qty'),
         sum(sales),
         count(purchases, 'qty'),
@@ -475,57 +493,41 @@ export function Report({
     head = attendanceHead
     rows = attendance.map((a) => attendanceRow(a, s))
     open = (i) => go('attendance/' + attendance[i].id)
+  } else if (k !== 'marketing_tasks') {
+    const columns = Object.entries(fields[k])
+    head = ['Mã', 'Ngày', ...columns.map(([, field]) => field.label)]
+    function deviceRows(excel: boolean) {
+      return list.map(({ id, data }) => [
+        code(k, id), dateVN(String(data.at)),
+        ...columns.map(([key, field]) => {
+          if (data[key] === undefined || data[key] === '') return key === 'payment' ? 'Chưa chọn' : '—'
+          if (field.type === 'money') return excel ? total(data) : money(total(data))
+          return data[key]
+        }),
+      ])
+    }
+    rows = deviceRows(false)
+    exportRows = deviceRows(true)
+    rowClass = (i) => isDeviceComplete(list[i]) ? 'device-complete' : 'device-incomplete'
+    open = (i) => go(k + '/' + list[i].id)
   } else {
-    head = [
-      'Mã',
-      'Thời gian',
-      k === 'marketing_tasks' ? 'Công việc' : 'Tên máy',
-      'Nhân viên',
-      ...(k === 'marketing_tasks'
-        ? ['Nền tảng', 'Lượt xem']
-        : k === 'repair_orders'
-          ? ['IMEI / Serial', 'Kỹ thuật viên']
-          : ['IMEI / Serial', 'Số lượng', 'Thành tiền']),
-      'Trạng thái',
-      'Duyệt',
-    ]
-    rows = list.map((r) => {
-      const d = r.data
-      return [
-        code(k, r.id),
-        display(s, k, 'at', d.at),
-        d.name,
-        name(s, r.owner),
-        ...(k === 'marketing_tasks'
-          ? [d.platform, d.views || 0]
-          : k === 'repair_orders'
-            ? [d.imei, d.tech ? name(s, Number(d.tech)) : '—']
-            : [d.imei, d.qty, money(total(d))]),
-        String(d.status || d.payment || d.condition),
-        r.confirmed ? 'Đã xác nhận' : 'Chờ duyệt',
-      ]
-    })
+    head = ['Mã', 'Ngày', 'Công việc', 'Nhân viên', 'Nền tảng', 'Lượt xem', 'Trạng thái', 'Duyệt']
+    rows = list.map((r) => [
+      code(k, r.id), dateVN(String(r.data.at)), r.data.name, name(s, r.owner), r.data.platform,
+      r.data.views || 0, r.data.status, r.confirmed ? 'Đã xác nhận' : 'Chờ duyệt',
+    ])
     open = (i) => go(k + '/' + list[i].id)
   }
-  exportHead = head
-  exportRows = rows
-  if (fields[k]) {
-    exportHead = [
-      'Mã',
-      'Nhân viên',
-      ...cols.map((c) => fields[k][c].label),
-      'Tổng tiền',
-      'Còn lại',
-      'Đã xác nhận',
-    ]
+  if (isAdmin(s) && personalTrade(k)) {
+    exportHead = ['Nhân viên', ...head]
+    exportRows = exportRows!.map((row, i) => [name(s, list[i].owner), ...row])
+  }
+  if (k === 'marketing_tasks') {
+    const cols = Object.keys(fields[k])
+    exportHead = ['Mã', 'Nhân viên', ...cols.map((c) => fields[k][c].label), 'Đã xác nhận']
     exportRows = list.map((r) => [
-      code(k, r.id),
-      name(s, r.owner),
-      ...cols.map((c) =>
-        fields[k][c].type === 'money' ? (r.data[c] ?? '') : display(s, k, c, r.data[c]),
-      ),
-      total(r.data),
-      k === 'repair_orders' ? total(r.data) - Number(r.data.paid || 0) : '',
+      code(k, r.id), name(s, r.owner),
+      ...cols.map((c) => r.data[c] ?? ''),
       r.confirmed ? 'Có' : 'Không',
     ])
   }
@@ -551,32 +553,28 @@ export function Report({
         )}
         {fields[k] && (
           <input
-            placeholder="Tìm máy, IMEI, công việc, nhân viên…"
+            placeholder={k === 'marketing_tasks' ? 'Tìm công việc…' : 'Tìm mã, tên máy, IMEI / Serial…'}
             type="search"
             value={f.query}
             onChange={(e) => f.search(e.target.value)}
           />
         )}
-        {key !== 'staff' && range(f)}
+        {!personal && key !== 'staff' && range(f)}
         {f.filters}
-        {key !== 'performance' &&
-          f.options(
-            key === 'staff'
-              ? states
-              : key === 'attendance'
-                ? marks
-                : [
-                    'Đã xác nhận',
-                    'Chưa xác nhận',
-                    ...(k === 'repair_orders'
-                      ? statuses
-                      : k === 'marketing_tasks'
-                        ? (fields[k].status.type as string[])
-                        : []),
-                  ],
-          )}
-        {addButton}
-        {isAdmin(s) && exportButton(reports[key as keyof typeof reports], exportHead, exportRows)}
+        {key === 'staff' && f.options(states)}
+        {k === 'marketing_tasks' && f.options(fields[k].status.type as string[])}
+        {personal && f.month !== f.currentMonth ? (
+          <>
+            <button onClick={() => f.setMonth('')}>Tháng này</button>
+            <button className="primary" onClick={() => {
+              f.setMonth('')
+              go(page + '/new')
+            }}>
+              <Plus /> Tạo phiếu tháng này
+            </button>
+          </>
+        ) : addButton}
+        {isAdmin(s) && exportButton(reports[key as keyof typeof reports], exportHead ?? head, exportRows ?? rows)}
       </div>
       {fields[k] && (
         <div className="row wrap totals">
@@ -585,228 +583,168 @@ export function Report({
               {count(list, 'views')} lượt xem · {count(list, 'interactions')} tương tác ·{' '}
               {count(list, 'leads')} khách tiềm năng · {money(count(list, 'cost'))}
             </>
-          ) : k === 'repair_orders' ? (
-            <>
-              {list.length} phiếu · Đã thu {money(count(list, 'paid'))} · Còn lại{' '}
-              {money(sum(list) - count(list, 'paid'))}
-            </>
           ) : (
             <>
               {count(list, 'qty')} máy · {money(sum(list))}
+              <span className="device-key"><i className="device-complete" />Đủ thông tin</span>
+              <span className="device-key"><i className="device-incomplete" />Thiếu thông tin</span>
             </>
           )}
         </div>
       )}
-      <Table
-        key={key + f.query + f.start + f.end + f.status + f.who + f.dept}
-        {...{ head, rows, open }}
-      />
+      {grouped ? (
+        <MonthlyTrades key={f.month + f.query} {...{ s, go, list, head, rows }} month={f.month} />
+      ) : (
+        <Table
+          key={key + f.month + f.query + f.start + f.end + f.status + f.who + f.dept}
+          {...{ head, rows, open, rowClass }}
+        />
+      )}
     </div>
   )
 }
-const attendanceHead = [
-  'Ngày',
-  'Nhân viên',
-  'Bộ phận',
-  'Ca',
-  'Vào',
-  'Ra',
-  'Giờ làm',
-  'Trạng thái',
-  'Ghi chú',
-]
+const attendanceHead = ['Ngày', 'Nhân viên', 'Trạng thái']
 function attendanceRow(a: Attendance, s: Snapshot) {
-  return [
-    dateVN(a.day),
-    name(s, a.owner),
-    s.people.find((p) => p.id === a.owner)?.dept || '—',
-    a.shift || '—',
-    a.start || '—',
-    a.finish || '—',
-    Number(hours(a).toFixed(2)),
-    a.mark,
-    a.note,
-  ]
+  return [dateVN(a.day), name(s, a.owner), days(a) ? 'Đã chấm công' : a.mark === marks[6] ? 'Chưa chấm công' : 'Nghỉ']
 }
-function Punch({ s, send, today }: { s: Snapshot; send: Send; today: string }) {
-  const a = s.attendance.find((a) => !a.deleted && a.owner === s.me.id && a.day === today.slice(0, 10))
+type Timed = Props & { send: Send; today: string }
+function Punch({ s, send, today }: Pick<Timed, 's' | 'send' | 'today'>) {
+  const row = s.attendance.find((a) => !a.deleted && a.owner === s.me.id && a.day === today.slice(0, 10))
+  const present = row && days(row) > 0
+  const off = row?.mark.startsWith('Nghỉ') && !present
   return (
     <div className="row wrap">
-      {a && (
-        <span>
-          {a.start || a.mark} {a.finish && ' – ' + a.finish}
-        </span>
-      )}
-      <button
-        className="primary"
-        disabled={!!a && (!a.start || !!a.finish)}
-        onClick={() =>
-          send('punch', { finish: !!a }, a ? 'Đã chấm công tan làm' : 'Đã chấm công vào làm')
-        }
-      >
-        <Clock3 />
-        {a ? (a.finish ? 'Đã tan làm' : a.start ? 'Tan làm' : a.mark) : 'Vào làm'}
+      <span role="status">{present ? 'Đã chấm công' : off ? 'Nghỉ' : 'Chưa chấm công'}</span>
+      <button className="primary" disabled={present || off}
+        onClick={() => send('punch', {}, 'Đã chấm công')}>
+        <Clock3 /> Vào làm
       </button>
     </div>
   )
 }
-type Timed = Props & { send: Send; today: string }
-export function Calendar({ s, go, today, send, addButton }: Timed & { addButton: React.ReactNode }) {
-  const admin = isAdmin(s)
-  const [selected, byDay] = useState('')
-  const [month, set] = useState(today.slice(0, 7))
-  const [filter, by] = useState(''),
-    [dept, setDept] = useState('')
-  const [status, mark] = useState('')
-  const list = s.attendance.filter(
-    (a) =>
-      !a.deleted &&
-      a.day.startsWith(month) &&
-      (!filter || a.owner === Number(filter)) &&
-      (!dept || s.people.find((p) => p.id === a.owner)?.dept === dept) &&
-      (!status || a.mark === status),
-  )
-  const [y, m] = month.split('-').map(Number)
-  const offset = (new Date(y, m - 1, 1).getDay() + 6) % 7
-  const length = new Date(y, m, 0).getDate()
-  const rows = list.map((a) => attendanceRow(a, s))
+function MonthGrid({ month, setMonth, lastMonth, cell }: {
+  month: string
+  setMonth: (month: string) => void
+  lastMonth?: string
+  cell: (day: string, number: number, style?: React.CSSProperties) => React.ReactNode
+}) {
+  const [year, m] = month.split('-').map(Number)
+  const offset = (new Date(year, m - 1, 1).getDay() + 6) % 7
+  const length = new Date(year, m, 0).getDate()
+  function move(delta: number) {
+    const d = new Date(Date.UTC(year, m - 1 + delta, 1))
+    setMonth(d.toISOString().slice(0, 7))
+  }
   return (
     <>
-      <div className="panel">
-        <div className="row between wrap">
-          <h2>
-            {dateVN(today)} · {today.slice(11)}
-          </h2>
-          <Punch {...{ s, send, today }} />
-        </div>
-        <div className="filters">
-          <select
-            aria-label="Tháng"
-            value={m}
-            onChange={(e) => {
-              set(y + '-' + e.target.value.padStart(2, '0'))
-              byDay('')
-            }}
-          >
-            {Array.from({ length: 12 }, (_, i) => (
-              <option key={i} value={i + 1}>
-                Tháng {i + 1}
-              </option>
-            ))}
-          </select>
-          <input
-            aria-label="Năm"
-            required
-            type="number"
-            min={2000}
-            max={9999}
-            defaultValue={y}
-            onChange={(e) => {
-              if (e.currentTarget.value.length === 4 && e.currentTarget.validity.valid) {
-                set(e.target.value + month.slice(4))
-                byDay('')
-              }
-            }}
-          />
-          {admin && (
-            <>
-              <select
-                onChange={(e) => {
-                  setDept(e.target.value)
-                  by('')
-                }}
-              >
-                <option value="">Mọi bộ phận</option>
-                {departments.map((d) => (
-                  <option key={d}>{d}</option>
-                ))}
-              </select>
-              <select value={filter} onChange={(e) => by(e.target.value)}>
-                <option value="">Mọi nhân viên</option>
-                {s.people
-                  .filter((p) => !p.deleted && (!dept || p.dept === dept))
-                  .map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.name}
-                    </option>
-                  ))}
-              </select>
-            </>
-          )}
-          <select onChange={(e) => mark(e.target.value)}>
-            <option value="">Mọi trạng thái</option>
-            {marks.map((m) => (
-              <option key={m}>{m}</option>
-            ))}
-          </select>
-          {admin ? (
-            <>
-              {addButton}
-              {exportButton('Chấm công', attendanceHead, rows)}
-            </>
-          ) : (
-            <button onClick={() => go('attendance/new')}>Yêu cầu điều chỉnh</button>
-          )}
-        </div>
-        <Stats
-          items={[
-            ['Ngày công', list.reduce((n, a) => n + days(a), 0)],
-            [
-              'Ngày nghỉ',
-              list.reduce(
-                (n, a) => n + (a.mark.startsWith('Nghỉ') ? (a.mark === marks[5] ? 0.5 : 1) : 0),
-                0,
-              ),
-            ],
-            ['Đi muộn', list.filter((a) => a.mark === marks[1]).length],
-            ['Giờ làm', list.reduce((n, a) => n + hours(a), 0).toFixed(2)],
-          ]}
-        />
-        <div className="calendar">
-          {['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'].map((d) => (
-            <b key={d}>{d}</b>
-          ))}
-          {Array.from({ length }, (_, i) => {
-            const day = month + '-' + String(i + 1).padStart(2, '0')
-            const records = list.filter((a) => a.day === day)
+      <div className="row between">
+        <button aria-label="Tháng trước" onClick={() => move(-1)}><ChevronLeft /></button>
+        <h3>Tháng {m} / {year}</h3>
+        <button aria-label="Tháng sau" disabled={month === lastMonth} onClick={() => move(1)}><ChevronRight /></button>
+      </div>
+      <div className="calendar">
+        {['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'].map((d) => <b key={d}>{d}</b>)}
+        {Array.from({ length }, (_, i) => {
+          const day = month + '-' + String(i + 1).padStart(2, '0')
+          return cell(day, i + 1, i === 0 ? { gridColumnStart: offset + 1 } : undefined)
+        })}
+      </div>
+    </>
+  )
+}
+
+export function TeamAttendance({ s, today }: Pick<Timed, 's' | 'today'>) {
+  const now = today.slice(0, 10)
+  const [selected, select] = useState('')
+  const day = selected || now
+  const month = day.slice(0, 7)
+  const rows = new Map<string, Map<number, Attendance>>()
+  for (const row of s.attendance) {
+    if (row.deleted || !row.day.startsWith(month)) continue
+    const roster = rows.get(row.day) ?? new Map<number, Attendance>()
+    roster.set(row.owner, row)
+    rows.set(row.day, roster)
+  }
+  const employees = s.people.filter((p) => p.role === 'employee')
+  function rosterFor(date: string) {
+    const groups: string[][] = [[], [], []]
+    const roster = rows.get(date)
+    for (const p of employees) {
+      const row = roster?.get(p.id)
+      if (!row && (p.deleted || p.state !== 1 || (p.joined && p.joined > date))) continue
+      if (row && days(row)) groups[0].push(p.name)
+      else if (date < now || row?.mark.startsWith('Nghỉ')) groups[1].push(p.name)
+      else groups[2].push(p.name)
+    }
+    return groups
+  }
+  const groups = rosterFor(day)
+  return (
+    <section className="panel team-attendance">
+      <div>
+        <MonthGrid month={month} lastMonth={now.slice(0, 7)}
+          setMonth={(value) => select(value === now.slice(0, 7) ? '' : value + '-01')}
+          cell={(date, number, style) => {
+            const [present, absent] = date === day ? groups : date <= now ? rosterFor(date) : [[], []]
             return (
-              <button
-                key={i}
-                className={day === today.slice(0, 10) ? 'selected' : ''}
-                style={!i ? { gridColumnStart: offset + 1 } : {}}
-                onClick={() => {
-                  if (records.length === 1) go('attendance/' + records[0].id)
-                  else if (records.length) byDay(day)
-                  else go('attendance/new/' + day)
-                }}
-              >
-                {i + 1}
-                <small>{records.length > 1 ? records.length + ' lượt' : records[0]?.mark || '—'}</small>
+              <button key={date} style={style} disabled={date > now}
+                aria-label={dateVN(date)} aria-pressed={date === day}
+                aria-current={date === now ? 'date' : undefined}
+                onClick={() => select(date === now ? '' : date)}>
+                {number}
+                {date <= now && (
+                  <small>
+                    <span className="present">✓{present.length}</span>
+                    <span className="absent">×{absent.length}</span>
+                  </small>
+                )}
               </button>
             )
-          })}
-        </div>
-      </div>
-      <div className="panel">
-        <h2>Lịch sử chấm công</h2>
-        {selected && <button onClick={() => byDay('')}>{dateVN(selected)} ×</button>}
-        <Table
-          head={attendanceHead}
-          rows={list.filter((a) => !selected || a.day === selected).map((a) => attendanceRow(a, s))}
-          open={(i) => go('attendance/' + list.filter((a) => !selected || a.day === selected)[i].id)}
+          }}
         />
       </div>
-      {!admin && (
-        <div className="panel">
-          <h2>Yêu cầu của tôi</h2>
-          {s.requests.map((r) => (
-            <p key={r.id}>
-              {r.data.day || r.target} · {r.data.note} · {r.state}
-            </p>
-          ))}
+      <div aria-live="polite">
+        <div className="row wrap between">
+          <h3>Chấm công · {dateVN(day)}</h3>
+          {day !== now && <button onClick={() => select('')}>Hôm nay</button>}
         </div>
-      )}
-    </>
+        {['Đi làm', 'Nghỉ', 'Chưa chấm công'].map((label, i) => (
+          <div className="team-line" key={label}>
+            <strong>{label} ({groups[i].length})</strong>
+            <span>{groups[i].join(', ') || '—'}</span>
+          </div>
+        ))}
+      </div>
+    </section>
+  )
+}
+
+export function Calendar({ s, today, send }: Pick<Timed, 's' | 'send' | 'today'>) {
+  const now = today.slice(0, 10)
+  const [month, setMonth] = useState(now.slice(0, 7))
+  const byDate = new Map(s.attendance
+    .filter((a) => !a.deleted && a.owner === s.me.id && a.day.startsWith(month))
+    .map((a) => [a.day, a]))
+  return (
+    <div className="panel personal-calendar">
+      <div className="row wrap between">
+        <h2>{dateVN(now)}</h2>
+        <Punch {...{ s, send, today }} />
+      </div>
+      <MonthGrid {...{ month, setMonth }} cell={(day, number, style) => {
+        const row = byDate.get(day)
+        const present = !!row && days(row) > 0
+        const absent = !present && (day < now || row?.mark.startsWith('Nghỉ'))
+        const label = present ? 'Đi làm' : absent ? 'Nghỉ' : day === now ? 'Chưa chấm công' : ''
+        return (
+          <div key={day} style={style} aria-label={dateVN(day) + ' ' + label}
+            className={day === now ? 'current-day' : ''}>
+            {number}
+            <strong className={present ? 'present' : 'absent'}>{present ? '✓' : absent ? '×' : ''}</strong>
+          </div>
+        )
+      }} />
+    </div>
   )
 }
 export function Correction({
@@ -824,6 +762,10 @@ export function Correction({
         const f = Object.fromEntries(new FormData(e.currentTarget))
         const owner = Number(f.owner)
         delete f.owner
+        if (a && f.mark === marks[0] && a.start) {
+          f.start = a.start.slice(0, 5)
+          f.finish = a.finish?.slice(0, 5) || ''
+        }
         void send(admin ? 'adjust' : 'request', { kind: 'attendance', owner, data: f })
       }}
     >
@@ -837,20 +779,10 @@ export function Correction({
         Ngày
         <input type="date" name="day" defaultValue={a?.day || day || today()} required readOnly={!!a} />
       </label>
-      <div className="grid2">
-        <label>
-          Giờ vào
-          <input name="start" type="time" defaultValue={a?.start?.slice(0, 5)} />
-        </label>
-        <label>
-          Giờ ra
-          <input name="finish" type="time" defaultValue={a?.finish?.slice(0, 5)} />
-        </label>
-      </div>
       <label>
         Trạng thái
-        <select name="mark" defaultValue={a?.mark}>
-          {marks.map((m) => (
+        <select name="mark" defaultValue={a && days(a) ? marks[0] : a?.mark}>
+          {[marks[0], marks[3], marks[4], marks[6]].map((m) => (
             <option key={m}>{m}</option>
           ))}
         </select>
@@ -870,14 +802,16 @@ export function Correction({
     </form>
   )
 }
-function Stats({ items }: { items: (string | number)[][] }) {
+function Stats({ items }: { items: ([string, string | number] | null)[] }) {
   const attendance = items[0]?.[0] === 'Ngày công' || items[0]?.[0] === 'Nhân viên'
   const icons = attendance
     ? [Users, CalendarCheck, Clock3, CheckCircle2]
     : [ShoppingBag, Store, Wrench, Megaphone, ShoppingBag, Store, Clock3, CheckCircle2]
   return (
     <div className="stats">
-      {items.map(([label, value], i) => {
+      {items.map((item, i) => {
+        if (!item) return null
+        const [label, value] = item
         const Icon = icons[i]
         return (
           <div key={label}>
@@ -914,61 +848,44 @@ export function Dashboard({ s, go, today, send }: Timed) {
   const admin = isAdmin(s)
   const f = useFilter(s, today.slice(0, 10))
   const [group, groupBy] = useState(10)
-  const att = s.attendance.filter(
-    (a) => !a.deleted && a.day === today.slice(0, 10) && staff(s).some((p) => p.id === a.owner),
-  )
+  const employees = staff(s)
   const own = s.attendance.filter(
     (a) => !a.deleted && a.owner === s.me.id && a.day.startsWith(today.slice(0, 7)),
   )
-  const work = f.records.filter(
-    (r) => admin || r.owner === s.me.id || (r.kind === 'repair_orders' && r.data.tech === s.me.id),
-  )
+  const work = f.records
   const sale = work.filter((r) => r.kind === 'sales'),
     buy = work.filter((r) => r.kind === 'purchases'),
     repair = work.filter((r) => r.kind === 'repair_orders'),
     marketing = work.filter((r) => r.kind === 'marketing_tasks')
   const dates = Array.from(new Set(sale.map((r) => String(r.data.at).slice(0, group)))).sort()
-  const quick: Kind[] =
-    s.me.dept === 'Marketing'
-      ? ['marketing_tasks', 'sales', 'purchases', 'repair_orders']
-      : s.me.dept === 'Kỹ thuật'
-        ? ['repair_orders', 'sales', 'purchases']
-        : admin
-          ? kinds
-          : ['sales', 'purchases', 'repair_orders']
+  const quick: Kind[] = ['sales', 'purchases', 'repair_orders', 'marketing_tasks']
+  const repairsAllowed = !contactFor(s.me, 'repair_orders')
+  const campaignsAllowed = !contactFor(s.me, 'marketing_tasks')
   return (
     <>
-      <div className="welcome">
-        <div>
-          <h1>Xin chào, {s.me.name}!</h1>
-          <p>
-            {admin ? 'Quản trị viên' : s.me.dept} · {dateVN(today)} · {today.slice(11)}
-          </p>
-        </div>
-        <Punch {...{ s, send, today }} />
-      </div>
-      <div className="row wrap quick">
-        {quick.map((k) => (
-          <button key={k} onClick={() => go(k + '/new')}>
-            <Plus />
-            {modules[k]}
-          </button>
-        ))}
-      </div>
-      {admin ? (
-        <Stats
-          items={[
-            ['Nhân viên', staff(s).length],
-            ['Đang làm việc', att.filter((a) => a.start && !a.finish).length],
-            ['Nghỉ hôm nay', att.filter((a) => a.mark.startsWith('Nghỉ')).length],
-            ['Chưa chấm công', staff(s).length - att.filter((a) => a.mark !== marks[6]).length],
-          ]}
-        />
-      ) : (
-        <div className="panel">
-          Tháng {today.slice(5, 7)} · <b>{own.reduce((n, a) => n + days(a), 0)} ngày công</b>
-        </div>
+      {!admin && (
+        <>
+          <div className="welcome">
+            <div>
+              <h1>Xin chào, {s.me.name}!</h1>
+              <p>{s.me.dept} · {dateVN(today)}</p>
+            </div>
+            <Punch {...{ s, send, today }} />
+          </div>
+          <div className="row wrap quick">
+            {quick.map((k) => (
+              <button key={k} onClick={() => go(k + '/new')}>
+                {contactFor(s.me, k) ? <LockKeyhole /> : <Plus />}
+                {modules[k]}
+              </button>
+            ))}
+          </div>
+          <div className="panel">
+            Tháng {today.slice(5, 7)} · <b>{own.reduce((n, a) => n + days(a), 0)} ngày công</b>
+          </div>
+        </>
       )}
+      {admin && <h2>Báo cáo hoạt động</h2>}
       <div className="filters">
         {range(f)}
         {f.filters}
@@ -977,15 +894,11 @@ export function Dashboard({ s, go, today, send }: Timed) {
         items={[
           ['Máy bán', count(sale, 'qty')],
           ['Máy thu mua', count(buy, 'qty')],
-          ['Phiếu sửa chữa', repair.length],
-          ['Marketing hoàn thành', marketing.filter((r) => r.data.status === 'Hoàn thành').length],
+          repairsAllowed ? ['Phiếu sửa chữa', repair.length] : null,
+          campaignsAllowed ? ['Quảng cáo hoàn thành', marketing.filter((r) => r.data.status === 'Hoàn thành').length] : null,
           ['Doanh số bán', money(sum(sale))],
           ['Tiền thu mua', money(sum(buy))],
-          ['Đang sửa', repair.filter((r) => r.data.status === statuses[5]).length],
-          [
-            'Đã sửa xong',
-            repair.filter((r) => statuses.slice(6, 8).includes(String(r.data.status))).length,
-          ],
+          repairsAllowed ? ['Tiền sửa chữa', money(sum(repair))] : null,
         ]}
       />
       {admin && (
@@ -1011,27 +924,12 @@ export function Dashboard({ s, go, today, send }: Timed) {
           </div>
           <Bars
             title="Kết quả theo nhân viên · số máy bán"
-            values={staff(s).map((p) => [
+            values={employees.map((p) => [
               p.name,
               count(
                 sale.filter((r) => r.owner === p.id),
                 'qty',
               ),
-            ])}
-          />
-          <Bars
-            title="Tiến độ sửa chữa"
-            values={statuses
-              .map((st): [string, number] => [st, repair.filter((r) => r.data.status === st).length])
-              .filter((v) => v[1])}
-          />
-          <Bars
-            title="Chấm công hôm nay"
-            values={marks.map((m) => [
-              m,
-              m === marks[6]
-                ? staff(s).length - att.filter((a) => a.mark !== marks[6]).length
-                : att.filter((a) => a.mark === m).length,
             ])}
           />
           <Bars

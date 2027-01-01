@@ -1,6 +1,6 @@
 import { database, addUser } from './db.ts'
 import { saveRecord, publicProfile, adjust } from './work.ts'
-import { local, marks, statuses } from '../shared/model.ts'
+import { local, marks } from '../shared/model.ts'
 const db = await database('.local/demo')
 try {
   await db.transaction(async (q) => {
@@ -28,46 +28,34 @@ try {
     const at = local().slice(0, 16)
     for (let i = 0; i < 6; i++) {
       const data = {
-        at,
         name: ['iPhone 16 Pro', 'Galaxy S25', 'iPhone 15', 'Oppo Reno 13', 'iPhone 14', 'Xiaomi 14'][i],
         imei: 'DEMO' + i,
-        condition: 'Đẹp',
+        condition: i < 3 ? 'Máy mới, nguyên hộp' : 'Máy cũ, xước nhẹ ở viền',
+        payment: 'Tiền mặt',
         price: 12500000 - i * 1200000,
-        qty: 1,
       }
-      if (i < 3)
-        await saveRecord(q, admin, {
-          kind: 'sales',
-          owner: 2 + (i % 2),
-          data: { ...data, payment: 'Chuyển khoản' },
-        })
-      else
-        await saveRecord(q, admin, {
-          kind: 'purchases',
-          owner: 2,
-          data: { ...data, functionality: 'Tốt' },
-        })
+      const owner = i < 3 ? 2 + (i % 2) : 2
+      const [seller] = await q('select ' + publicProfile + ' from profiles where id=$1', [owner])
+      await saveRecord(q, seller, {
+        kind: i < 3 ? 'sales' : 'purchases',
+        data,
+      })
     }
-    await saveRecord(q, admin, {
+    const [technician] = await q('select ' + publicProfile + ' from profiles where id=4')
+    await saveRecord(q, technician, {
       kind: 'repair_orders',
-      owner: 2,
       data: {
-        at,
         name: 'iPhone 13',
         imei: 'DEMO9',
-        phone: '0900000011',
-        customer: 'Khách mẫu',
-        condition: 'Trầy nhẹ',
-        fault: 'Màn hình',
-        tech: 4,
-        status: statuses[5],
+        condition: 'Màn hình nứt, cảm ứng vẫn hoạt động',
+        repairRequest: 'Thay màn hình và kiểm tra cảm ứng',
         price: 1600000,
-        paid: 200000,
+        payment: 'Chuyển khoản',
       },
     })
-    await saveRecord(q, admin, {
+    const [marketer] = await q('select ' + publicProfile + ' from profiles where id=5')
+    await saveRecord(q, marketer, {
       kind: 'marketing_tasks',
-      owner: 5,
       data: {
         at: at.slice(0, 10),
         name: 'Giới thiệu máy mới',

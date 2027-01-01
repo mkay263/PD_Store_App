@@ -5,6 +5,9 @@ import { database, addUser } from '../server/db.ts'
 import { once } from 'node:events'
 import express from 'express'
 import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
+import { strFromU8, unzipSync } from 'fflate'
+import { local, marks } from '../shared/model.ts'
 const db = await database('memory://')
 const password = 'UI-test-2026!'
 await db.transaction((q) =>
@@ -66,7 +69,18 @@ try {
     await page.locator('.wide').click()
     await page.waitForSelector('.shell')
   }
+  const today = local().slice(0, 10)
+  const otherDay = today.slice(0, 8) + (today.endsWith('01') ? '02' : '01')
+  const yesterday = local(new Date(Date.now() - 86400000)).slice(0, 10)
+  await db.transaction(async (q) => {
+    for (const day of new Set([otherDay, yesterday])) {
+      await q('insert into attendance(owner,day,mark) select id,$1,$2 from profiles', [day, marks[3]])
+    }
+  })
   await login(a, 'admin')
+  assert.equal(await a.getByRole('button', { name: 'Vào làm' }).count(), 0)
+  await a.getByText('Báo cáo hoạt động').waitFor()
+  assert.equal(await a.locator('.team-attendance').count(), 0)
   await a.locator('article .activity').filter({ hasText: 'Đăng ký mới' }).first().click()
   await a.locator('dialog [name=state]').selectOption('1')
   await a.locator('dialog button.primary').first().click()
@@ -85,13 +99,56 @@ try {
     assert(await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))
   }
   assert.equal(await p.locator('nav button').filter({ hasText: 'Nhân viên' }).count(), 0)
-  await p.locator('article .primary').first().click()
-  await p.locator('article .primary').filter({ hasText: 'Tan làm' }).waitFor()
-  console.log('UI register, approval, login, punch employee OK')
+  await p.getByRole('button', { name: 'Vào làm', exact: true }).click()
+  await p.getByText('Đã chấm công', { exact: true }).first().waitFor()
+  await p.locator('.dock button').filter({ hasText: 'Chấm công' }).click()
+  const calendar = p.locator('.calendar')
+  await calendar.locator('.current-day .present').waitFor()
+  assert.equal(await calendar.locator('.current-day').innerText().then((v) => v.includes('✓')), true)
+  assert.equal(await p.locator('article table').count(), 0)
+  assert.equal(await p.getByRole('button', { name: 'Vào làm', exact: true }).isDisabled(), true)
+  await p.getByLabel('Tháng trước').click()
+  assert.equal(await calendar.locator('.current-day').count(), 0)
+  assert.ok(await calendar.locator('.absent').filter({ hasText: '×' }).count() > 0)
+  await p.getByLabel('Tháng sau').click()
   await a.locator('nav button').filter({ hasText: 'Chấm công' }).first().click()
-  await a.locator('article tr').filter({ hasText: 'Đăng ký mới' }).waitFor()
-  console.log('Admin attendance sync OK')
-  await a.locator('nav button').filter({ hasText: 'Bán hàng' }).click()
+  const team = a.locator('.team-attendance')
+  const presentStaff = team.locator('.team-line').filter({ hasText: 'Đi làm' }).filter({ hasText: 'Đăng ký mới' })
+  await presentStaff.waitFor()
+  if (yesterday.slice(0, 7) !== today.slice(0, 7)) await team.getByLabel('Tháng trước').click()
+  await team.getByRole('button', { name: yesterday.split('-').reverse().join('/') }).click()
+  await team.locator('.team-line').filter({ hasText: 'Nghỉ' }).filter({ hasText: 'Đăng ký mới' }).waitFor()
+  await presentStaff.waitFor({ state: 'hidden' })
+  await team.getByRole('button', { name: 'Hôm nay' }).click()
+  await presentStaff.waitFor()
+  assert.equal(await team.getByLabel('Tháng sau').isDisabled(), true)
+  assert.equal(await a.getByRole('button', { name: 'Vào làm' }).count(), 0)
+  await p.locator('.dock button').filter({ hasText: 'Thu mua' }).click()
+  await p.locator('input[type=month]').waitFor()
+  for (const [label, message] of [['Sửa chữa', 'Liên hệ kĩ thuật'], ['Quảng cáo', 'Liên hệ Marketing']]) {
+    await p.locator('.dock button').first().click()
+    await p.locator('.quick button').filter({ hasText: label }).click()
+    await p.getByRole('alert').filter({ hasText: message }).waitFor()
+    assert.equal(await p.locator('dialog, article table').count(), 0)
+  }
+  for (const [page, label] of [[p, 'Thu mua'], [a, 'Sửa chữa']]) {
+    if (page === p) await p.locator('.dock button').first().click()
+    if (page === p) await page.locator('.quick button').filter({ hasText: label }).click()
+    else {
+      await a.locator('nav button').filter({ hasText: label }).first().click()
+      await a.getByRole('button', { name: 'Tạo mới' }).click()
+    }
+    const form = page.locator('dialog')
+    const expected = ['name', 'imei', 'condition']
+    if (label === 'Sửa chữa') expected.push('repairRequest')
+    expected.push('price', 'payment')
+    assert.deepEqual(await form.locator('input,select').evaluateAll((els) => els.map((el) => el.name)), expected)
+    assert.ok(await form.getByLabel('Tình trạng máy').isVisible())
+    if (label === 'Sửa chữa') assert.ok(await form.getByLabel('Nội dung cần sửa').isVisible())
+    await page.keyboard.press('Escape')
+    await form.waitFor({ state: 'hidden' })
+  }
+  await a.locator('nav button').filter({ hasText: 'Báo cáo' }).first().click()
   await p.locator('.dock button').first().click()
   await p.locator('.quick button').filter({ hasText: 'Bán hàng' }).click()
   const imei = 'TEST-' + Date.now()
@@ -100,13 +157,15 @@ try {
   for (const [name, value] of Object.entries({
     name: 'iPhone 14 Test',
     imei,
-    condition: 'Mới',
+    condition: 'Trầy nhẹ ở góc trái',
     price: '12340000',
-    customer: 'Bảo mật',
   }))
     await dialog.locator('[name=' + name + ']').fill(value)
-  assert.equal(await dialog.locator('input[type=file]').count(), 0)
-  await dialog.locator('[name=payment]').selectOption({ index: 1 })
+  assert.deepEqual(await dialog.locator('input,select').evaluateAll((els) => els.map((el) => el.name)),
+    ['name', 'imei', 'condition', 'price', 'payment'])
+  const payment = dialog.locator('[name=payment]')
+  assert.deepEqual(await payment.locator('option').allTextContents(), ['Chưa chọn', 'Chuyển khoản', 'Tiền mặt'])
+  assert.equal(await payment.inputValue(), '')
   await p.context().setOffline(true)
   await dialog.locator('button.primary').click()
   await dialog.locator('.offline').waitFor()
@@ -115,14 +174,49 @@ try {
   await dialog.locator('.offline').waitFor({ state: 'hidden' })
   await dialog.locator('button.primary').click()
   await dialog.waitFor({ state: 'hidden' })
-  await a.locator('tr').filter({ hasText: imei }).waitFor()
+  const adminRow = a.locator('tbody tr').filter({ hasText: imei })
+  const ownRow = p.locator('tbody tr').filter({ hasText: imei })
+  await adminRow.filter({ hasText: 'Chưa chọn' }).waitFor()
+  await a.locator('nav button').filter({ hasText: 'Bán hàng' }).first().click()
+  await a.locator('input[type=month]').waitFor()
+  await a.locator('.monthly-trades summary').filter({ hasText: 'Đăng ký mới' }).waitFor()
+  await adminRow.filter({ hasText: today.split('-').reverse().join('/') }).waitFor()
+  await a.locator('input[type=month]').fill('2020-01')
+  await adminRow.waitFor({ state: 'hidden' })
+  await a.locator('nav button').filter({ hasText: 'Báo cáo' }).first().click()
+  await adminRow.filter({ hasText: 'Chưa chọn' }).waitFor()
+  assert.match(await adminRow.getAttribute('class'), /device-incomplete/)
+  const period = p.locator('input[type=month]')
+  assert.equal(await period.inputValue(), today.slice(0, 7))
+  await period.fill('2020-01')
+  await ownRow.waitFor({ state: 'hidden' })
+  await p.getByRole('button', { name: 'Tháng này', exact: true }).click()
+  await ownRow.click()
+  await dialog.getByRole('button', { name: 'Chỉnh sửa' }).click()
+  await payment.selectOption({ label: 'Chuyển khoản' })
+  await dialog.locator('button.primary').click()
+  await dialog.waitFor({ state: 'hidden' })
+  await adminRow.filter({ hasText: 'Chuyển khoản' }).waitFor()
+  assert.match(await adminRow.getAttribute('class'), /device-complete/)
   console.log('SSE OK')
   const [dl] = await Promise.all([a.waitForEvent('download'), a.getByText('Xuất Excel').first().click()])
   assert(dl.suggestedFilename().endsWith('.xlsx'))
-  assert(await dl.path())
+  const workbook = unzipSync(await readFile(await dl.path()))
+  const sheet = strFromU8(workbook['xl/worksheets/sheet1.xml'])
+  assert.ok(sheet.includes('Tình trạng máy'))
+  assert.ok(sheet.includes('Trầy nhẹ ở góc trái'))
   await a.locator('tr').filter({ hasText: imei }).first().click()
-  await a.locator('dialog dd').filter({ hasText: 'Bảo mật' }).waitFor()
+  await a.locator('dialog dd').filter({ hasText: imei }).waitFor()
+  assert.equal(await a.locator('dialog dt').count(), 6)
+  assert.equal(await a.locator('thead th').count(), 7)
+  assert.ok(sheet.includes('Đăng ký mới'))
+  await a.locator('dialog dd').filter({ hasText: 'Trầy nhẹ ở góc trái' }).waitFor()
   assert.equal(await a.locator('dialog img.photo').count(), 0)
+  await ownRow.click()
+  await dialog.getByRole('button', { name: 'Xóa', exact: true }).click()
+  await dialog.getByRole('button', { name: 'Xác nhận', exact: true }).click()
+  await ownRow.waitFor({ state: 'hidden' })
+  await adminRow.waitFor({ state: 'hidden' })
   await p.context().setOffline(true)
   await p.reload()
   assert((await p.locator('body').innerText()).includes('Internet'))

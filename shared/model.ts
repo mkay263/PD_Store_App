@@ -3,22 +3,12 @@ export const modules = {
   sales: 'Bán hàng',
   purchases: 'Thu mua',
   repair_orders: 'Sửa chữa',
-  marketing_tasks: 'Marketing',
+  marketing_tasks: 'Quảng cáo',
 }
 export type Kind = keyof typeof modules
 export const kinds = Object.keys(modules) as Kind[]
-export const statuses = [
-  'Đã tiếp nhận',
-  'Đang kiểm tra',
-  'Đang báo giá',
-  'Chờ khách xác nhận',
-  'Chờ linh kiện',
-  'Đang sửa chữa',
-  'Sửa chữa hoàn tất',
-  'Đã trả khách',
-  'Không sửa được',
-  'Khách hủy sửa chữa',
-]
+export const deviceKinds = ['sales', 'purchases', 'repair_orders'] as const
+export const paymentMethods = ['Chuyển khoản', 'Tiền mặt']
 export const marks = [
   'Đi làm',
   'Đi muộn',
@@ -46,6 +36,7 @@ export function code(kind: Kind, id: number) {
   return prefix[kind] + '-' + String(id).padStart(5, '0')
 }
 export interface Profile {
+  joined?: string
   deleted?: boolean
   id: number
   name: string
@@ -59,6 +50,16 @@ export interface Profile {
   forced?: boolean
   shift?: number
 }
+export function personalTrade(kind: string) {
+  return kind === 'sales' || kind === 'purchases'
+}
+
+export function contactFor(me: Profile, kind: string) {
+  if (me.role === 'admin') return
+  if (kind === 'repair_orders' && me.dept !== 'Kỹ thuật') return 'Liên hệ kĩ thuật'
+  if (kind === 'marketing_tasks' && me.dept !== 'Marketing') return 'Liên hệ Marketing'
+}
+
 export type Values = Record<string, string | number>
 export interface RecordData {
   id: number
@@ -116,60 +117,30 @@ type Field = {
   label: string
   type?: string[] | string
   required?: boolean
+  requiredOnCreate?: boolean
   private?: boolean
-  progress?: boolean
 }
 export type Fields = Record<string, Field>
-const device: Fields = {
-  at: { label: 'Thời gian', type: 'datetime-local', required: true },
+const machine: Fields = {
   name: { label: 'Tên máy', required: true },
   imei: { label: 'IMEI / Serial', required: true },
-  condition: { label: 'Tình trạng máy', required: true },
+  condition: { label: 'Tình trạng máy', requiredOnCreate: true },
 }
-const trade: Fields = {
-  ...device,
-  storage: { label: 'Dung lượng' },
-  color: { label: 'Màu sắc' },
-  qty: { label: 'Số lượng', type: 'number', required: true },
-  estimate: { label: 'Giá dự kiến', type: 'money' },
-  price: { label: 'Đơn giá thực tế', type: 'money', required: true },
-  customer: { label: 'Thông tin khách hàng', private: true },
+const payment: Fields = {
+  price: { label: 'Số tiền', type: 'money', required: true },
+  payment: {
+    label: 'Hình thức thanh toán',
+    type: paymentMethods,
+  },
 }
 const note = { label: 'Ghi chú', private: true }
 export const fields: Record<Kind, Fields> = {
-  sales: {
-    ...trade,
-    payment: {
-      label: 'Thanh toán',
-      type: ['Tiền mặt', 'Chuyển khoản', 'Thẻ', 'Trả góp', 'Kết hợp'],
-      required: true,
-    },
-    note,
-  },
-  purchases: {
-    ...trade,
-    condition: { label: 'Ngoại hình', required: true },
-    functionality: { label: 'Chức năng', required: true },
-    fault: { label: 'Lỗi máy' },
-    note,
-  },
+  sales: { ...machine, ...payment },
+  purchases: { ...machine, ...payment },
   repair_orders: {
-    ...device,
-    customer: { label: 'Tên khách hàng', private: true, required: true },
-    phone: { label: 'Điện thoại khách', type: 'tel', private: true, required: true },
-    fault: { label: 'Mô tả lỗi', required: true },
-    tech: { label: 'Kỹ thuật viên', type: 'tech' },
-    status: { label: 'Tiến độ', type: statuses, required: true, progress: true },
-    diagnosis: { label: 'Kết quả kiểm tra', progress: true },
-    solution: { label: 'Phương án sửa', progress: true },
-    parts: { label: 'Linh kiện thay thế', progress: true },
-    cost: { label: 'Chi phí linh kiện', type: 'money', private: true },
-    price: { label: 'Giá báo khách', type: 'money', private: true },
-    paid: { label: 'Đã thanh toán', type: 'money', private: true },
-    due: { label: 'Dự kiến trả', type: 'date' },
-    returned: { label: 'Ngày trả thực tế', type: 'date', progress: true },
-    warranty: { label: 'Bảo hành', progress: true },
-    note,
+    ...machine,
+    repairRequest: { label: 'Nội dung cần sửa', requiredOnCreate: true },
+    ...payment,
   },
   marketing_tasks: {
     at: { label: 'Ngày thực hiện', type: 'date', required: true },
@@ -194,14 +165,18 @@ export const fields: Record<Kind, Fields> = {
     note,
   },
 }
+export function isDeviceComplete({ kind, data }: RecordData) {
+  return Object.keys(fields[kind]).every((key) => {
+    const value = data[key]
+    if (key === 'payment') return paymentMethods.includes(String(value))
+    if (key === 'price') return typeof value === 'number' && Number.isFinite(value) && value >= 0
+    return typeof value === 'string' && value.trim().length > 0
+  })
+}
 export function total(d: Values) {
   return Number(d.qty || 1) * Number(d.price || 0)
 }
-export function hours(a: Attendance) {
-  return a.finish && a.start
-    ? (Date.parse('2000-01-01T' + a.finish) - Date.parse('2000-01-01T' + a.start)) / 3600000
-    : 0
-}
 export function days(a: Attendance) {
-  return a.mark === marks[5] ? 0.5 : a.start ? 1 : 0
+  if (a.mark === marks[5]) return 0.5
+  return a.start || a.mark === marks[0] ? 1 : 0
 }

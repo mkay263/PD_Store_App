@@ -28,6 +28,7 @@ import { Toast, api, Password, Modal, Table } from './ui'
 import {
   modules,
   kinds,
+  contactFor,
   local,
   dateVN,
   code,
@@ -43,7 +44,7 @@ import {
   type Shift,
   type Change,
 } from '../shared/model'
-import { WorkForm, Report, Calendar, Correction, Dashboard } from './Reports'
+import { WorkForm, Report, TeamAttendance, Calendar, Correction, Dashboard } from './Reports'
 const pages = {
   home: 'Tổng quan',
   attendance: 'Chấm công',
@@ -163,12 +164,13 @@ export function Workspace(s: Snapshot & { reload: () => Promise<void> }) {
       return
     }
     nav(key)
+    if (contactFor(me, key)) return
     window.scrollTo(0, 0)
     if (key === 'attendance' && ref?.includes('-')) {
       show({ kind: key, day: ref })
       return
     }
-    if (ref && !(ref === 'new' && key === 'marketing_tasks' && !admin && me.dept !== 'Marketing'))
+    if (ref)
       show({
         kind: key,
         day: ref === 'new' ? edit : undefined,
@@ -242,17 +244,15 @@ export function Workspace(s: Snapshot & { reload: () => Promise<void> }) {
         </div>
       </div>
     )
-  const canAdd = page !== 'marketing_tasks' || admin || me.dept === 'Marketing'
+  const contact = contactFor(me, page)
   const add =
-    (kinds.includes(page as Kind) && canAdd) ||
-    (admin && ['staff', 'attendance', 'settings'].includes(page))
+    (kinds.includes(page as Kind) && !contact) ||
+    (admin && ['staff', 'settings'].includes(page))
   const addButton = add && (
     <button className="primary" onClick={() => go(page + '/new')}>
       <Plus />
       {page === 'staff'
         ? 'Thêm nhân viên'
-        : page === 'attendance'
-          ? 'Thêm công'
           : page === 'settings'
             ? 'Thêm ca'
             : 'Tạo mới'}
@@ -302,8 +302,14 @@ export function Workspace(s: Snapshot & { reload: () => Promise<void> }) {
         </header>
         <article key={page}>
           {page === 'home' && <Dashboard s={s} go={go} today={today} send={send} />}
-          {page === 'attendance' && <Calendar {...{ s, go, today, send, addButton }} />}
-          {(page === 'reports' || kinds.includes(page as Kind)) && (
+          {page === 'attendance' && (admin
+            ? <TeamAttendance {...{ s, today }} />
+            : <Calendar {...{ s, today, send }} />)}
+          {contact ? (
+            <div role="alert" className="panel empty">
+              <h2>{contact}</h2>
+            </div>
+          ) : (page === 'reports' || kinds.includes(page as Kind)) && (
             <Report {...{ s, go, page, addButton }} />
           )}
           {page === 'staff' && <Staff {...{ people, go, addButton }} />}
@@ -318,13 +324,7 @@ export function Workspace(s: Snapshot & { reload: () => Promise<void> }) {
                     </b>
                     <p>
                       {r.kind === 'attendance'
-                        ? dateVN(String(r.data.day)) +
-                          ' · ' +
-                          r.data.start +
-                          ' – ' +
-                          r.data.finish +
-                          ' · ' +
-                          r.data.mark
+                        ? dateVN(String(r.data.day)) + ' · ' + r.data.mark
                         : r.kind === 'edit'
                           ? r.target
                           : ''}{' '}
@@ -431,7 +431,7 @@ export function Workspace(s: Snapshot & { reload: () => Promise<void> }) {
           )}
         </article>
         <div className="dock">
-          {(['home', 'attendance', 'sales', 'repair_orders'] as Page[]).map((k) => {
+          {(['home', 'attendance', 'sales', 'purchases', 'repair_orders'] as Page[]).map((k) => {
             const Icon = icons[k]
             return (
               <button className={page === k ? 'selected' : ''} key={k} onClick={() => go(k)}>
@@ -446,7 +446,7 @@ export function Workspace(s: Snapshot & { reload: () => Promise<void> }) {
           </button>
         </div>
       </main>
-      {(popup || arming) && (
+      {!contact && (popup || arming) && (
         <Modal
           title={
             arming
@@ -579,7 +579,7 @@ function Employee({
                 ...f,
                 id: p.id,
                 shift: Number(f.shift),
-                tech: f.tech === 'on',
+                tech: !!p.tech,
                 state: Number(f.state),
               })
             : send('employee', f))
@@ -638,12 +638,6 @@ function Employee({
                 ))}
               </select>
             </label>
-            {dept === 'Kỹ thuật' && (
-              <label className="row">
-                <input type="checkbox" defaultChecked={p.tech} name="tech" />
-                Cho phép cập nhật phiếu được giao
-              </label>
-            )}
           </>
         )}
         <button className="primary">{p ? 'Lưu thông tin' : 'Tạo nhân viên'}</button>

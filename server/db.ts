@@ -112,15 +112,18 @@ export async function database(path?: string) {
     }
   }
   async function migrate() {
-    const sql = readFileSync(new URL('./schema.sql', import.meta.url), 'utf8')
-    if (embedded) {
-      await embedded.waitReady
-      if (
-        !(await embedded.query<{ t: string | null }>("select to_regclass('pd.profiles') as t")).rows[0]!
-          .t
-      )
-        await embedded.exec('begin;' + sql + 'commit;')
-    } else await pool!.query('begin;' + sql + 'commit;')
+    const exists = await transaction(async (q) => {
+      const [row] = await q(`select to_regclass('pd.profiles') as profiles,
+        to_regclass('pd.owner_sold_imei') as personal, to_regclass('pd.monthly_sold_imei') as monthly`)
+      return row
+    })
+    if (exists.monthly) return
+    const scripts = ['./teams.sql']
+    if (!exists.profiles) scripts.unshift('./schema.sql')
+    else if (!exists.personal) scripts.unshift('./personal.sql')
+    const sql = scripts.map((file) => readFileSync(new URL(file, import.meta.url), 'utf8')).join('\n')
+    if (embedded) await embedded.exec('begin;' + sql + 'commit;')
+    else await pool!.query('begin;' + sql + 'commit;')
   }
   if (embedded) await migrate()
   return {

@@ -17,7 +17,7 @@ import {
   shift,
   snapshot,
 } from './work.ts'
-import { code, kinds, departments, states, type Profile } from '../shared/model.ts'
+import { code, kinds, contactFor, personalTrade, deviceKinds, departments, states, type Profile } from '../shared/model.ts'
 const bool = z.boolean()
 async function act(q: Query, me: Profile, path: string, b: any) {
   const admin = me.role === 'admin'
@@ -33,7 +33,11 @@ async function act(q: Query, me: Profile, path: string, b: any) {
   }
   check(!me.forced, 'Cần đổi mật khẩu.')
   if (path === 'record') return saveRecord(q, me, b)
-  if (path === 'punch') return punch(q, me, bool.parse(b.finish))
+  if (path === 'punch') {
+    check(!admin, 'Chỉ nhân viên mới được chấm công vào làm.')
+    check(!b.finish, 'Chỉ hỗ trợ chấm công vào làm.')
+    return punch(q, me)
+  }
   if (path === 'read') {
     await q('update notifications set seen=true where recipient=$1 and ($2::int is null or id=$2)', [
       uid,
@@ -49,10 +53,11 @@ async function act(q: Query, me: Profile, path: string, b: any) {
     let target = 'attendance/' + ('day' in data ? data.day : '')
     if (!attendance) {
       const kind = z.enum(kinds).parse(b.kind)
+      check(!contactFor(me, kind))
       const [row] = await q(`select * from ${kind} where id=$1 and confirmed and not deleted`, [
         id.parse(b.id),
       ])
-      check(row && (row.owner === uid || (kind === 'repair_orders' && row.data.tech === uid && me.tech)))
+      check(row && (!personalTrade(kind) || row.owner === uid))
       target = kind + '/' + row.id
     }
     await member(q, uid)
@@ -68,6 +73,35 @@ async function act(q: Query, me: Profile, path: string, b: any) {
       uid,
       attendance ? 'Yêu cầu điều chỉnh chấm công' : 'Yêu cầu sửa ' + target,
       'requests',
+    )
+  }
+  if (path === 'archive' || path === 'confirm') {
+    const kind = z.enum([...kinds, 'attendance', 'profiles']).parse(b.kind)
+    const ref = id.parse(b.id)
+    const active = bool.parse(b.value)
+    const confirmation = path === 'confirm'
+    const record = kinds.some((k) => k === kind)
+    check(!confirmation || record)
+    if (!admin) check(!confirmation && active && deviceKinds.some((k) => k === kind) && !contactFor(me, kind))
+    const changes = confirmation ? 'confirmed=$1' : 'deleted=$1'
+    const params = admin ? [active, ref] : [active, ref, uid]
+    const [row] = await q(
+      `update ${kind} set ${changes}${record ? ',version=version+1' : ''}
+       where id=$2 ${kind === 'profiles' ? "and role='employee'" : ''}
+       ${admin ? '' : 'and owner=$3 and not deleted'} returning *`,
+      params,
+    )
+    check(row)
+    if (kind === 'profiles') await q('delete from sessions where owner=$1', [ref])
+    const label = confirmation ? (active ? 'Xác nhận' : 'Mở khóa') : active ? 'Xóa' : 'Khôi phục'
+    return event(
+      q,
+      uid,
+      label +
+        ' ' +
+        (kinds.includes(kind as any) ? code(kind as any, ref) : row.name || 'chấm công #' + ref),
+      (kind === 'profiles' ? 'staff' : kind) + '/' + ref,
+      row.owner || ref,
     )
   }
   check(admin)
@@ -152,39 +186,6 @@ async function act(q: Query, me: Profile, path: string, b: any) {
       }
     }
     return event(q, uid, state + ' yêu cầu #' + r.id, target, r.owner)
-  }
-  if (path === 'archive' || path === 'confirm') {
-    const kind = z.enum([...kinds, 'attendance', 'profiles']).parse(b.kind)
-    const ref = id.parse(b.id)
-    const active = bool.parse(b.value)
-    const confirmation = path === 'confirm'
-    check(!confirmation || kinds.includes(kind as any))
-    if (kind === 'profiles' && active)
-      check(
-        !(
-          await q(
-            "select id from repair_orders where not deleted and data->>'tech'=$1 and data->>'status' not in ('Đã trả khách','Không sửa được','Khách hủy sửa chữa')",
-            [String(ref)],
-          )
-        ).length,
-        'Hãy phân công lại các phiếu sửa trước khi xóa.',
-      )
-    const [row] = await q(
-      `update ${kind} set ${confirmation ? 'confirmed' : 'deleted'}=$1${kinds.includes(kind as any) ? ',version=version+1' : ''} where id=$2 ${kind === 'profiles' ? "and role='employee'" : ''} returning *`,
-      [active, ref],
-    )
-    check(row)
-    if (kind === 'profiles') await q('delete from sessions where owner=$1', [ref])
-    const label = confirmation ? (active ? 'Xác nhận' : 'Mở khóa') : active ? 'Xóa' : 'Khôi phục'
-    return event(
-      q,
-      uid,
-      label +
-        ' ' +
-        (kinds.includes(kind as any) ? code(kind as any, ref) : row.name || 'chấm công #' + ref),
-      (kind === 'profiles' ? 'staff' : kind) + '/' + ref,
-      row.owner || ref,
-    )
   }
   check(false, 'Thao tác không hợp lệ.')
 }
@@ -305,6 +306,7 @@ export function appFor(
           check(!me.forced)
           const kind = z.enum(kinds).parse(req.query.kind)
           const ref = id.parse(Number(req.query.ref))
+          check(!contactFor(me, kind))
           const field = z.string().parse(req.query.field)
           check(['photo', 'before', 'after'].includes(field))
           if (me.role !== 'admin') await member(q, me.id)

@@ -26,9 +26,9 @@ Mở [PD Store](http://127.0.0.1:3000). Dùng mật khẩu mẫu `DemoStore2026!
 | Tên đăng nhập | Phạm vi kiểm tra                          |
 | ------------- | ----------------------------------------- |
 | admin         | Quản trị, phê duyệt, báo cáo, ca làm việc |
-| sale, sale2   | Bán hàng, thu mua, tiếp nhận máy          |
-| tech          | Cập nhật tiến độ phiếu được giao          |
-| marketing     | Nội dung, chỉ số và chi phí tiếp thị      |
+| sale, sale2   | Bán hàng và thu mua theo tài khoản, tháng |
+| tech          | Kho sửa chữa chung của Kỹ thuật           |
+| marketing     | Kho quảng cáo chung của Marketing         |
 
 Chế độ mẫu chỉ lắng nghe trên máy đang chạy. Dữ liệu thử nằm ở `.local/demo`, tách khỏi cả `.local/store` và `DATABASE_URL`. Chỉ chạy lệnh tạo mẫu một lần. Những lần sau dùng `npm run demo`. Các thao tác thử được lưu qua các lần khởi động.
 
@@ -54,12 +54,17 @@ Máy chủ đọc biến môi trường hoặc tệp `.env` ở gốc dự án. 
 Với Supabase và Render, dùng [hướng dẫn thiết lập tự động](ONLINE.md). Các bước dưới đây dành cho máy chủ tự quản lý, khi bạn muốn tạo lược đồ và Admin bằng dòng lệnh.
 
 1. Tạo một cơ sở dữ liệu PostgreSQL riêng trên máy chủ trực tuyến. Thử nghiệm đã dùng PostgreSQL 18. Lược đồ cần quyền tạo schema và vai trò NOLOGIN `pd_member`. Dùng tài khoản quản lý lược đồ, với quyền chuyển sang vai trò này. Giới hạn kết nối cơ sở dữ liệu ở máy chủ ứng dụng. Nếu dùng Supabase, sử dụng kết nối PostgreSQL trực tiếp và giữ schema `pd` riêng tư.
-2. Đặt `DATABASE_URL` ở dịch vụ Node. Chỉ dùng cơ sở dữ liệu trống trong bước tạo ban đầu. Cấu hình TLS và chứng thư theo nhà cung cấp. Chạy `npm ci`, `npm run build`, sau đó `npm run migrate` một lần để tạo [lược đồ](server/schema.sql). Nếu đã có schema, lệnh khởi tạo sẽ trả lỗi và giao dịch sẽ được hủy.
+2. Đặt `DATABASE_URL` ở dịch vụ Node. Chỉ dùng cơ sở dữ liệu trống trong bước tạo ban đầu. Cấu hình TLS và chứng thư theo nhà cung cấp. Chạy `npm ci`, `npm run build`, sau đó `npm run migrate` một lần để tạo [lược đồ](server/schema.sql).
 3. Đặt các biến ADMIN bằng trình quản lý bí mật của máy chủ rồi chạy `npm run admin`. Lệnh từ chối tạo thêm quản trị viên nếu đã có. Gỡ các biến ADMIN khỏi tiến trình sau khi tạo. Đăng nhập bằng tên hoặc số điện thoại. Đăng ký từ web luôn tạo nhân viên chờ duyệt.
 4. Đặt `APP_ORIGIN` và chạy `npm start` từ thư mục dự án. Dùng một tiến trình Node để phục vụ nhóm 10 người. Giữ các gói phụ thuộc và thư mục `dist`, `server`, `shared`. Chỉ công khai cổng HTTPS của proxy. Proxy chuyển tiếp Host, địa chỉ máy khách, cho phép tải 5 MB mỗi yêu cầu và tắt đệm cho `/api/events`. Chọn thời gian chờ luồng trên 20 giây. Ví dụ một lớp proxy duy nhất đặt `TRUST_PROXY_HOPS=1`. Cookie vận hành yêu cầu HTTPS.
 5. Mở địa chỉ HTTPS trên hai thiết bị. Đăng ký một nhân viên, duyệt, nhập một giao dịch, kiểm tra thông báo, xác nhận, yêu cầu mở khóa, kiểm tra báo cáo và đăng xuất. Dùng môi trường thử có cơ sở dữ liệu riêng trước khi nhập thông tin khách thật.
 
-Ứng dụng dùng Node/Express cho đăng nhập và API, PostgreSQL cho dữ liệu, SSE cho thông báo. Vai trò PostgreSQL của máy chủ có quyền quản trị lược đồ. API chuyển sang `pd_member` trong giao dịch đọc của nhân viên và khi ghi công việc. RLS, giới hạn cột cùng trigger kiểm tra chủ sở hữu, trạng thái khóa và trường cập nhật tiến độ. API xử lý riêng các thao tác cần đặc quyền như tạo tài khoản, chấm công theo giờ máy chủ và ghi nhật ký. Nhân viên khác chỉ nhận các trường công việc chung. Tên khách, số điện thoại, ghi chú riêng, ảnh cũ và tài chính sửa chữa nằm trong bảng riêng. Phiếu mới chỉ lưu thông tin dạng chữ và số. Ảnh đã lưu trên phiếu cũ vẫn xem được theo phân quyền khi mở chi tiết phiếu.
+Mỗi tài khoản có hai danh sách cá nhân, **Bán hàng** và **Thu mua**. Bộ lọc tháng mặc định là tháng hiện tại theo giờ Việt Nam. Chọn tháng cũ để tra cứu, chỉnh sửa hoặc xuất phiếu theo quyền. Phiếu mới luôn thuộc tháng hiện tại. Admin xem phiếu theo tháng, nhóm theo người tạo trong **Bán hàng** và **Thu mua**. Admin xem báo cáo tại **Tổng quan** và tra cứu lịch đi làm, nghỉ theo ngày tại **Chấm công**.
+
+- Bộ phận **Kỹ thuật** và Admin dùng chung **Sửa chữa**. Tài khoản khác thấy “Liên hệ kĩ thuật”.
+- Bộ phận **Marketing** và Admin dùng chung **Quảng cáo**. Tài khoản khác thấy “Liên hệ Marketing”.
+- Thành viên cùng bộ phận được thêm phiếu và chỉnh sửa phiếu chưa khóa trong kho chung. Hệ thống lưu người tạo ban đầu và ghi nhật ký người sửa. Chỉ người tạo phiếu máy hoặc Admin được xóa. Admin quản lý thùng rác và khôi phục dữ liệu.
+- Admin chọn bộ phận trong **Nhân viên**. Đổi bộ phận sẽ thay đổi quyền truy cập kho chung. API lấy thông tin tài khoản từ phiên đăng nhập và PostgreSQL kiểm tra quyền đọc, ghi trên từng dòng. Khi nâng cấp, [tệp cập nhật](server/teams.sql) áp dụng quy tắc này cho các phiếu hiện có.
 
 ### Đóng gói bằng Docker
 
@@ -78,13 +83,13 @@ docker run -d --name pd-store --restart unless-stopped --env-file .env -p 127.0.
 
 ## Vận hành
 
-- Vào **Cài đặt** để tạo hoặc sửa ca trong ngày. Vào **Nhân viên** để duyệt đăng ký, gán ca và bộ phận, cấp quyền cập nhật cho kỹ thuật viên, khóa hoặc mở tài khoản. Nhân viên mới cần được duyệt ở trạng thái đang hoạt động. Với tài khoản Admin tạo trực tiếp hoặc cấp lại, gửi mật khẩu tạm riêng cho đúng người. Ứng dụng yêu cầu đổi mật khẩu trước khi làm việc.
-- Mỗi người có một bản ghi chấm công trong ngày. Vào làm và tan làm dùng đồng hồ máy chủ. Chọn ngày trong lịch tháng để xem hoặc yêu cầu điều chỉnh. Nhân viên nhập thời gian đề nghị và lý do. Admin kiểm tra ở **Phê duyệt** rồi duyệt hoặc từ chối. Với ngày nghỉ trọn ngày, bỏ trống cả hai giờ. Ngày công tính theo ngày có giờ vào, nghỉ nửa ngày tính 0,5. Giờ làm tính từ giờ vào đến giờ ra. Ca mặc định là 08:00–17:00.
-- Mỗi lần bán cần IMEI hoặc Serial. Hệ thống chặn mã máy đã bán đang còn hiệu lực. Dùng mã lô riêng nếu ghi nhiều máy trong một dòng. Khi cần theo dõi từng máy, nhập mỗi máy một giao dịch. Thời gian giao dịch mặc định theo giờ Việt Nam. Dùng **Tạo mới** trong từng danh sách để thêm công việc.
-- Khi tiếp nhận sửa chữa, chọn kỹ thuật viên đã được cấp quyền. Người đó được cập nhật tiến độ và nội dung kỹ thuật. Các trường tiếp nhận do người tạo hoặc Admin quản lý. Trạng thái trả khách cần ngày trả thực tế.
+- Vào **Nhân viên** để duyệt tài khoản, quản lý bộ phận và khóa hoặc mở tài khoản. Nhân viên dùng mật khẩu tạm cần đổi mật khẩu sau khi đăng nhập.
+- Trong **Chấm công**, nhấn **Vào làm** một lần trong ngày theo giờ Việt Nam. Dấu ✓ chỉ ngày đi làm, dấu × chỉ ngày nghỉ hoặc ngày đã qua chưa chấm công. Ngày tương lai để trống, trừ ngày đã ghi nhận nghỉ.
+- **Bán hàng**, **Thu mua** và **Sửa chữa** đều có tên máy, IMEI / Serial, tình trạng máy, số tiền và hình thức thanh toán. Phiếu sửa chữa có thêm **Nội dung cần sửa** để ghi yêu cầu của khách. Mã phiếu và ngày ghi nhận được tạo tự động. Mỗi tài khoản chỉ được bán một IMEI / Serial một lần trong một tháng. Phiếu đã xóa được bỏ qua khi kiểm tra trùng mã.
+- Chọn **Chuyển khoản** hoặc **Tiền mặt**. Nếu chưa biết cách thanh toán, giữ **Chưa chọn** rồi lưu. Dòng vàng nhạt là phiếu thiếu thông tin, dòng xanh nhạt là phiếu đã điền đủ. Mở phiếu và chọn **Chỉnh sửa** để bổ sung hoặc thay đổi hình thức thanh toán. Người tạo có thể chọn **Xóa** ở cả hai trạng thái. Admin có thể khôi phục phiếu từ **Thùng rác**.
 - Nhấn mã bản ghi để mở chi tiết. Admin xác nhận để khóa dữ liệu. Nhân viên gửi lý do nếu cần chỉnh sửa. Khi Admin duyệt, bản ghi mở lại để nhân viên sửa rồi Admin xác nhận lần nữa. Việc mở khóa áp dụng cho những người đã có quyền sửa bản ghi đó. Nếu có thay đổi đồng thời, mở lại bản ghi trước khi lưu.
 - Thông báo mới hiện khi có thay đổi. Chọn thông báo để đi đến dữ liệu. Admin có thể xem nhật ký gần nhất, kiểm tra yêu cầu, xóa mềm và khôi phục từ **Thùng rác**. Khi khôi phục, xử lý xung đột mã máy hoặc ngày chấm công nếu có.
-- Trong **Báo cáo**, chọn loại báo cáo và bộ lọc rồi **Xuất Excel**. Tệp XLSX chứa tất cả các dòng phù hợp bộ lọc. Báo cáo hiệu suất tính theo nhân viên ghi nhận. Báo cáo sửa chữa có thêm cột kỹ thuật viên. Khi lọc theo tháng, chọn từ ngày đầu tháng đến ngày cuối tháng. Bảng lịch chấm công xuất theo tháng đã chọn.
+- Admin vào **Báo cáo** để lọc theo nhân viên, khoảng ngày và xuất Excel. Báo cáo giao dịch máy có cột tình trạng máy. Báo cáo sửa chữa có thêm nội dung cần sửa.
 
 ## Sao lưu và khôi phục
 
@@ -109,6 +114,6 @@ Dừng ghi vào hệ thống trước khi chuyển đổi. Đối chiếu số n
 
 Để chạy thử trên trình duyệt, cài Chromium bằng `npx playwright install chromium` hoặc đặt `PD_BROWSER` thành đường dẫn tới tệp chạy Chrome đã có sẵn. Chạy `npm run test:ui`. Bộ kiểm thử mở hai phiên độc lập để đăng ký, duyệt tài khoản, chấm công và nhập giao dịch bán, sau đó kiểm tra đồng bộ và tải báo cáo Excel.
 
-`npm test` khởi tạo PostgreSQL nhúng trong bộ nhớ và gọi API bằng các phiên quản trị, nhân viên bán hàng và kỹ thuật viên. Kiểm thử bao gồm đăng ký, khóa phiên, mật khẩu tạm, quyền truy cập thông tin riêng, chống trùng giao dịch và chấm công, phê duyệt, điều chỉnh công, giới hạn kỹ thuật viên, xóa mềm và khôi phục. `npm run build` kiểm tra TypeScript và tạo bản web tối ưu.
+`npm test` kiểm tra API và quyền truy cập qua các phiên Admin và nhân viên trên PostgreSQL nhúng. Hai tài khoản có thể bán cùng IMEI trong hai kho riêng. Kiểm thử kiểm tra quyền đọc, ghi, chấm công một lần mỗi ngày, duyệt chỉnh sửa, xóa mềm và khôi phục. `npm run build` kiểm tra TypeScript và tạo bản web tối ưu.
 
 Ảnh [trang đăng nhập](src/store.webp) được tạo bằng ImageGen tích hợp. [Mô tả tạo ảnh](design-prompt.txt).

@@ -115,10 +115,12 @@ export function Table({
   head,
   rows,
   open,
+  rowClass,
 }: {
   head: string[]
   rows: React.ReactNode[][]
   open?: (i: number) => void
+  rowClass?: (i: number) => string
 }) {
   const [page, set] = useState(0)
   const last = Math.max(0, Math.ceil(rows.length / 10) - 1)
@@ -136,7 +138,11 @@ export function Table({
           </thead>
           <tbody>
             {rows.slice(p * 10, p * 10 + 10).map((r, i) => (
-              <tr key={i} className={open ? 'click' : ''} onClick={() => open?.(p * 10 + i)}>
+              <tr
+                key={i}
+                className={[open && 'click', rowClass?.(p * 10 + i)].filter(Boolean).join(' ')}
+                onClick={() => open?.(p * 10 + i)}
+              >
                 {r.map((value, j) => (
                   <td key={j}>{j === 0 && open ? <button className="link">{value}</button> : value}</td>
                 ))}

@@ -10,6 +10,7 @@ const db = await database(process.argv.includes('--sample') ? '.local/demo' : un
 if (production) {
   try {
     await prepareStore(db, process.env)
+    await db.migrate()
   } catch (error) {
     await db.close()
     throw error
