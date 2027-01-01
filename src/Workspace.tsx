@@ -27,6 +27,9 @@ import { PushSettings } from './mobile'
 import { Toast, api, Password, Modal, Table } from './ui'
 import {
   modules,
+  shortName,
+  noticeSeparator,
+  noticeText,
   kinds,
   contactFor,
   local,
@@ -93,7 +96,7 @@ export function Activities({
   return (
     <>
       {items.slice(0, limit).map((a) => {
-        const actor = people.find((p) => p.id === a.owner)?.name || 'Nhân viên'
+        const actor = shortName(people.find((p) => p.id === a.owner)?.name || 'Nhân viên')
         return (
           <button
             key={a.id}
@@ -105,7 +108,7 @@ export function Activities({
           >
             <i>{actor.slice(-1)}</i>
             <div>
-              <strong>{actor}</strong> - {a.message}
+              <strong>{actor}</strong>{noticeSeparator}{noticeText(a.message, a.target)}
               <small>
                 {dateVN(local(new Date(a.at)))} · {local(new Date(a.at)).slice(11, 16)}
               </small>
@@ -210,7 +213,7 @@ export function Workspace(s: Snapshot & { reload: () => Promise<void> }) {
   const a = attendance?.find((r) => r.id === popup?.id)
   const p = people?.find((r) => r.id === popup?.id)
   const sh = shifts?.find((r) => r.id === popup?.id)
-  const name = (id: number) => people.find((p) => p.id === id)?.name || 'Đã xóa'
+  const name = (id: number) => shortName(people.find((p) => p.id === id)?.name || 'Đã xóa')
   function archive(k: string, id: number, value = true) {
     arm({ kind: k, id, value })
   }
@@ -297,9 +300,9 @@ export function Workspace(s: Snapshot & { reload: () => Promise<void> }) {
               {!!unread && <em>{unread}</em>}
             </button>
             <button className="person" onClick={() => go('account')}>
-              {me.avatar ? <img src={me.avatar} /> : <i>{me.name[0]}</i>}
+              {me.avatar ? <img src={me.avatar} /> : <i>{shortName(me.name)[0]}</i>}
               <div>
-                {me.name}
+                {shortName(me.name)}
                 <small>{admin ? 'Quản trị viên' : me.dept}</small>
               </div>
             </button>
@@ -400,7 +403,7 @@ export function Workspace(s: Snapshot & { reload: () => Promise<void> }) {
           )}
           {page === 'account' && (
             <div className="panel compact">
-              <h2>{me.name}</h2>
+              <h2>{shortName(me.name)}</h2>
               <p>
                 {me.username} · {me.phone} · {me.dept}
               </p>
@@ -427,7 +430,7 @@ export function Workspace(s: Snapshot & { reload: () => Promise<void> }) {
               {[
                 ...people
                   .filter((p) => p.deleted)
-                  .map((p) => ({ kind: 'profiles', id: p.id, name: p.name })),
+                  .map((p) => ({ kind: 'profiles', id: p.id, name: shortName(p.name) })),
                 ...records
                   .filter((r) => r.deleted)
                   .map((r) => ({
@@ -478,7 +481,7 @@ export function Workspace(s: Snapshot & { reload: () => Promise<void> }) {
                 ? 'Xóa dữ liệu?'
                 : 'Khôi phục dữ liệu?'
               : page === 'staff'
-                ? p?.name || 'Thêm nhân viên'
+                ? (p ? shortName(p.name) : 'Thêm nhân viên')
                 : page === 'settings'
                   ? 'Thiết lập ca'
                   : page === 'attendance'
@@ -569,7 +572,7 @@ function Staff({ people, go, addButton }: { people: Profile[]; go: Go; addButton
       <Table
         head={['Họ tên', 'Tài khoản', 'Điện thoại', 'Bộ phận', 'Trạng thái']}
         rows={rows.map((p) => [
-          p.name,
+          shortName(p.name),
           p.username,
           p.phone,
           p.role === 'admin' ? 'Quản trị viên' : p.dept,

@@ -8,7 +8,15 @@ import { X509Certificate } from 'node:crypto'
 import pg from 'pg'
 import { member } from './work.ts'
 import { prepareStore } from './setup.ts'
-import { code, marks, modules } from '../shared/model.ts'
+import { code, marks, modules, noticeText, shortName } from '../shared/model.ts'
+
+test('Rút gọn tên và hiển thị dấu phân cách trên thông báo cũ', () => {
+  assert.equal(shortName('Nguyễn Hoàng  Minh Khôi '), 'Minh Khôi')
+  assert.equal(shortName('Khôi'), 'Khôi')
+  assert.equal(shortName('Minh Khôi'), 'Minh Khôi')
+  const old = 'Tạo ' + modules.sales + ' - ' + code('sales', 1) + ' - iPhone - Pro - 10.000.000 ₫'
+  assert.equal(noticeText(old, 'sales/1'), 'Tạo ' + modules.sales + ' ⦁ ' + code('sales', 1) + ' ⦁ iPhone - Pro ⦁ 10.000.000 ₫')
+})
 
 test('Session pooler Supabase dùng CA riêng và xác minh tên máy chủ', () => {
   const local = 'postgresql://localhost/postgres'
@@ -58,7 +66,7 @@ test('PD Store · API và phân quyền PostgreSQL', async (t) => {
     a = client(),
     b = client()
   const password = 'test-only-123'
-  const staff = { name: 'Minh An', username: 'minh', phone: '0900000001', dept: 'Bán hàng', password }
+  const staff = { name: 'Nguyễn Hoàng Minh An', username: 'minh', phone: '0900000001', dept: 'Bán hàng', password }
   const firstAdmin = { ADMIN_USER: 'admin', ADMIN_PHONE: '0900000000', ADMIN_PASSWORD: password }
   await prepareStore(db, firstAdmin)
   await prepareStore(db, {})
@@ -89,11 +97,12 @@ test('PD Store · API và phân quyền PostgreSQL', async (t) => {
   await deliver()
   await deliver()
   assert.equal(pushed.length, 1)
-  assert.ok(pushed[0].body?.endsWith(' - [Thử] Tạo ' + modules.sales + ' - ' + code('sales', 0) + ' - iPhone 15 - 10.000.000 ₫'))
+  assert.ok(pushed[0].body?.endsWith(' ⦁ [Thử] Tạo ' + modules.sales + ' ⦁ ' + code('sales', 0) + ' ⦁ iPhone 15 ⦁ 10.000.000 ₫'))
   await admin('push-off', {})
   assert.equal((await admin('push-key', {})).enabled, false)
   const first = await admin('state')
   const employee = first.people.find((p: any) => p.username === 'minh')
+  assert.equal(employee.name, staff.name)
   assert.equal(employee.role, 'employee')
   assert.equal(employee.state, 0)
   const profile = {
@@ -137,8 +146,8 @@ test('PD Store · API và phân quyền PostgreSQL', async (t) => {
   await admin('push-off', {})
   assert.equal(pushed.length, 2)
   const notice = (await admin('state')).notifications.find((n: any) => n.id === pushed[1].id)
-  assert.equal(notice.message, 'Tạo ' + modules.sales + ' - ' + code('sales', row.id) + ' - iPhone 15 - 10.000.000 ₫')
-  assert.equal(pushed[1].body, staff.name + ' - ' + notice.message)
+  assert.equal(notice.message, 'Tạo ' + modules.sales + ' ⦁ ' + code('sales', row.id) + ' ⦁ iPhone 15 ⦁ 10.000.000 ₫')
+  assert.equal(pushed[1].body, 'Minh An ⦁ ' + notice.message)
   await a('record', sale, 400)
   assert.equal((await a('state')).records[0].data.photo, undefined)
   await a('clear-notifications', { through: notice.id })

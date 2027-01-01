@@ -17,7 +17,7 @@ import {
   shift,
   snapshot,
 } from './work.ts'
-import { recordMessage, kinds, contactFor, personalTrade, deviceKinds, departments, states, type Profile } from '../shared/model.ts'
+import { recordMessage, shortName, kinds, contactFor, personalTrade, deviceKinds, departments, states, type Profile } from '../shared/model.ts'
 const bool = z.boolean()
 async function act(q: Query, me: Profile, path: string, b: any) {
   const admin = me.role === 'admin'
@@ -103,7 +103,7 @@ async function act(q: Query, me: Profile, path: string, b: any) {
       q,
       uid,
       kind === 'profiles' || kind === 'attendance'
-        ? label + ' ' + (row.name || 'chấm công #' + ref)
+        ? label + ' ' + (row.name ? shortName(row.name) : 'chấm công #' + ref)
         : recordMessage(label, kind, ref, row.data),
       (kind === 'profiles' ? 'staff' : kind) + '/' + ref,
       row.owner || ref,
@@ -113,7 +113,7 @@ async function act(q: Query, me: Profile, path: string, b: any) {
   if (path === 'employee') {
     const p = await addUser(q, b, 1)
     await q('update profiles set forced=true where id=$1', [p.id])
-    return event(q, uid, 'Thêm nhân viên ' + p.name, 'staff/' + p.id)
+    return event(q, uid, 'Thêm nhân viên ' + shortName(p.name), 'staff/' + p.id)
   }
   if (path === 'profile') {
     const p = z
@@ -133,7 +133,7 @@ async function act(q: Query, me: Profile, path: string, b: any) {
     )
     check(row)
     if (p.state !== 1) await q('delete from sessions where owner=$1', [p.id])
-    return event(q, uid, p.name + ' · ' + states[p.state] + ' · ' + p.dept, 'staff/' + p.id, p.id)
+    return event(q, uid, shortName(p.name) + ' ⦁ ' + states[p.state] + ' ⦁ ' + p.dept, 'staff/' + p.id, p.id)
   }
   if (path === 'reset') {
     const [p] = await q(
@@ -146,7 +146,7 @@ async function act(q: Query, me: Profile, path: string, b: any) {
       "update requests set state='Đã duyệt' where kind='password' and owner=$1 and state='Chờ duyệt'",
       [b.id],
     )
-    return event(q, uid, 'Cấp mật khẩu tạm cho ' + p.name, 'account', b.id)
+    return event(q, uid, 'Cấp mật khẩu tạm cho ' + shortName(p.name), 'account', b.id)
   }
   if (path === 'shift') {
     const s = shift.parse(b)

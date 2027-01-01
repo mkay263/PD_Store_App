@@ -55,7 +55,7 @@ try {
   await p.locator('.offline').waitFor({ state: 'hidden' })
   await p.locator('.signup button').click()
   for (const [k, v] of Object.entries({
-    name: 'Đăng ký mới',
+    name: 'Nguyễn Hoàng Minh Khôi',
     phone: '0901000999',
     username: 'demo.abc',
     password,
@@ -99,7 +99,8 @@ try {
   assert.equal(await a.getByRole('button', { name: 'Vào làm' }).count(), 0)
   await a.getByText('Báo cáo hoạt động').waitFor()
   assert.equal(await a.locator('.team-attendance').count(), 0)
-  await a.locator('article .activity').filter({ hasText: 'Đăng ký mới' }).first().click()
+  await a.locator('article .activity').filter({ hasText: 'Minh Khôi' }).first().click()
+  assert.equal(await a.locator('dialog [name=name]').inputValue(), 'Nguyễn Hoàng Minh Khôi')
   await a.locator('dialog [name=state]').selectOption('1')
   await a.locator('dialog button.primary').first().click()
   await a.locator('dialog').waitFor({ state: 'hidden' })
@@ -151,11 +152,11 @@ try {
   await p.getByLabel('Tháng sau').click()
   await a.locator('nav button').filter({ hasText: 'Chấm công' }).first().click()
   const team = a.locator('.team-attendance')
-  const presentStaff = team.locator('.team-line').filter({ hasText: 'Đi làm' }).filter({ hasText: 'Đăng ký mới' })
+  const presentStaff = team.locator('.team-line').filter({ hasText: 'Đi làm' }).filter({ hasText: 'Minh Khôi' })
   await presentStaff.waitFor()
   if (yesterday.slice(0, 7) !== today.slice(0, 7)) await team.getByLabel('Tháng trước').click()
   await team.getByRole('button', { name: yesterday.split('-').reverse().join('/') }).click()
-  await team.locator('.team-line').filter({ hasText: 'Nghỉ' }).filter({ hasText: 'Đăng ký mới' }).waitFor()
+  await team.locator('.team-line').filter({ hasText: 'Nghỉ' }).filter({ hasText: 'Minh Khôi' }).waitFor()
   await presentStaff.waitFor({ state: 'hidden' })
   await team.getByRole('button', { name: 'Hôm nay' }).click()
   await presentStaff.waitFor()
@@ -251,7 +252,7 @@ try {
   await adminRow.filter({ hasText: 'Chưa chọn' }).waitFor()
   await a.locator('nav button').filter({ hasText: 'Bán hàng' }).first().click()
   await a.getByLabel('Tháng giao dịch').waitFor()
-  await a.locator('.monthly-trades summary').filter({ hasText: 'Đăng ký mới' }).waitFor()
+  await a.locator('.monthly-trades summary').filter({ hasText: 'Minh Khôi' }).waitFor()
   await adminRow.filter({ hasText: today.split('-').reverse().join('/') }).waitFor()
   await a.getByLabel('Năm giao dịch').selectOption('2020')
   await a.getByLabel('Tháng giao dịch').selectOption({ label: 'Tháng 1' })
@@ -284,7 +285,7 @@ try {
   await a.locator('dialog dd').filter({ hasText: imei }).waitFor()
   assert.equal(await a.locator('dialog dt').count(), 6)
   assert.equal(await a.locator('thead th').count(), 7)
-  assert.ok(sheet.includes('Đăng ký mới'))
+  assert.ok(sheet.includes('Minh Khôi'))
   await a.locator('dialog dd').filter({ hasText: 'Trầy nhẹ ở góc trái' }).waitFor()
   assert.equal(await a.locator('dialog img.photo').count(), 0)
   await ownRow.click()

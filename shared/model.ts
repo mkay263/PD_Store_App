@@ -173,10 +173,25 @@ export function isDeviceComplete({ kind, data }: RecordData) {
     return typeof value === 'string' && value.trim().length > 0
   })
 }
+export function shortName(full: string) {
+  return full.trim().split(/\s+/).slice(-2).join(' ')
+}
+export const noticeSeparator = ' ⦁ '
+
+// Older notices used spaced dashes around the code and before the amount.
+export function noticeText(message: string, target: string) {
+  const [kind, ref] = target.split('/')
+  if (!kinds.includes(kind as Kind) || !message.includes(' - ')) return message
+  const key = code(kind as Kind, Number(ref))
+  return message
+    .replace(' - ' + key + ' - ', noticeSeparator + key + noticeSeparator)
+    .replace(/ - (?=[0-9.]+ ₫$)/, noticeSeparator)
+}
+
 export function recordMessage(action: string, kind: Kind, id: number, data: Values) {
   const parts = [action + ' ' + modules[kind], code(kind, id), data.name]
   if (kind !== 'marketing_tasks' && typeof data.price === 'number') parts.push(money(total(data)))
-  return parts.join(' - ')
+  return parts.join(noticeSeparator)
 }
 export function total(d: Values) {
   return Number(d.qty || 1) * Number(d.price || 0)

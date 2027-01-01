@@ -18,6 +18,7 @@ import {
 } from 'lucide-react'
 import {
   modules,
+  shortName,
   local,
   dateVN,
   code,
@@ -48,7 +49,7 @@ const today = () => local().slice(0, 10)
 const isAdmin = (s: Snapshot) => s.me.role === 'admin'
 const staff = (s: Snapshot) =>
   s.people.filter((p) => !p.deleted && p.state === 1 && p.role === 'employee')
-const name = (s: Snapshot, id: number) => s.people.find((p) => p.id === id)?.name || 'Đã xóa'
+const name = (s: Snapshot, id: number) => shortName(s.people.find((p) => p.id === id)?.name || 'Đã xóa')
 const count = (rows: RecordData[], key: string) =>
   rows.reduce((n, r) => n + Number(r.data[key] ?? (key === 'qty' ? 1 : 0)), 0)
 const sum = (rows: RecordData[]) => rows.reduce((n, r) => n + total(r.data), 0)
@@ -59,7 +60,7 @@ function People({ s, value }: { s: Snapshot; value?: number }) {
         .filter((p) => (p.state === 1 && !p.deleted) || p.id === value)
         .map((p) => (
           <option key={p.id} value={p.id}>
-            {p.name}
+            {shortName(p.name)}
           </option>
         ))}
     </select>
@@ -323,7 +324,7 @@ function useFilter(s: Snapshot, initial: string, personal = false) {
               .filter((p) => !p.deleted && (!dept || p.dept === dept))
               .map((p) => (
                 <option key={p.id} value={p.id}>
-                  {p.name}
+                  {shortName(p.name)}
                 </option>
               ))}
           </select>
@@ -508,7 +509,7 @@ export function Report({
         marketing = work.filter((r) => r.kind === 'marketing_tasks')
       const att = attendance.filter((a) => a.owner === p.id)
       return [
-        p.name,
+        shortName(p.name),
         att.reduce((n, a) => n + days(a), 0),
         count(sales, 'qty'),
         sum(sales),
@@ -523,7 +524,7 @@ export function Report({
     head = ['Nhân viên', 'Tên đăng nhập', 'Điện thoại', 'Bộ phận', 'Trạng thái']
     rows = employees
       .filter((p) => !f.status || states[p.state] === f.status)
-      .map((p) => [p.name, p.username!, p.phone!, p.dept, states[p.state]])
+      .map((p) => [shortName(p.name), p.username!, p.phone!, p.dept, states[p.state]])
   } else if (key === 'attendance') {
     head = attendanceHead
     rows = attendance.map((a) => attendanceRow(a, s))
@@ -711,9 +712,9 @@ export function TeamAttendance({ s, today }: Pick<Timed, 's' | 'today'>) {
     for (const p of employees) {
       const row = roster?.get(p.id)
       if (!row && (p.deleted || p.state !== 1 || (p.joined && p.joined > date))) continue
-      if (row && days(row)) groups[0].push(p.name)
-      else if (date < now || row?.mark.startsWith('Nghỉ')) groups[1].push(p.name)
-      else groups[2].push(p.name)
+      if (row && days(row)) groups[0].push(shortName(p.name))
+      else if (date < now || row?.mark.startsWith('Nghỉ')) groups[1].push(shortName(p.name))
+      else groups[2].push(shortName(p.name))
     }
     return groups
   }
@@ -906,7 +907,7 @@ export function Dashboard({ s, go, today, send }: Timed) {
         <>
           <div className="welcome">
             <div>
-              <h1>Xin chào, {s.me.name}!</h1>
+              <h1>Xin chào, {shortName(s.me.name)}!</h1>
               <p>{s.me.dept} · {dateVN(today)}</p>
             </div>
             <Punch {...{ s, send, today }} />
@@ -964,7 +965,7 @@ export function Dashboard({ s, go, today, send }: Timed) {
           <Bars
             title="Kết quả theo nhân viên · số máy bán"
             values={employees.map((p) => [
-              p.name,
+              shortName(p.name),
               count(
                 sale.filter((r) => r.owner === p.id),
                 'qty',
@@ -984,7 +985,7 @@ export function Dashboard({ s, go, today, send }: Timed) {
               .filter((p) => !p.deleted && !p.state)
               .map((p) => (
                 <button key={p.id} className="activity" onClick={() => go('staff/' + p.id)}>
-                  {p.name} · Đăng ký
+                  {shortName(p.name)} · Đăng ký
                   <ArrowRight />
                 </button>
               ))}

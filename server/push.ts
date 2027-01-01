@@ -1,4 +1,4 @@
-import { deviceKinds, recordMessage } from '../shared/model.ts'
+import { deviceKinds, noticeSeparator, noticeText, recordMessage, shortName } from '../shared/model.ts'
 import * as webpush from 'web-push'
 import { readFileSync } from 'node:fs'
 import { z } from 'zod'
@@ -99,7 +99,7 @@ export function pushDelivery(db: DB, origin: string, send = webpush.sendNotifica
                 JSON.stringify({
                   id: job.notice,
                   body: job.target === 'notifications' || deviceKinds.some((kind) => job.target.startsWith(kind + '/'))
-                    ? job.name + ' - ' + job.message
+                    ? shortName(job.name) + noticeSeparator + noticeText(job.message, job.target)
                     : undefined,
                 }),
                 {
