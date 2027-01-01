@@ -594,8 +594,12 @@ export function Report({
             onChange={(e) => f.search(e.target.value)}
           />
         )}
-        {!personal && key !== 'staff' && range(f)}
-        {f.filters}
+        {page !== 'repair_orders' && (
+          <>
+            {!personal && key !== 'staff' && range(f)}
+            {f.filters}
+          </>
+        )}
         {key === 'staff' && f.options(states)}
         {k === 'marketing_tasks' && f.options(fields[k].status.type as string[])}
         {personal && f.month !== f.currentMonth ? (

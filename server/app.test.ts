@@ -8,7 +8,7 @@ import { X509Certificate } from 'node:crypto'
 import pg from 'pg'
 import { member } from './work.ts'
 import { prepareStore } from './setup.ts'
-import { marks } from '../shared/model.ts'
+import { code, marks, modules } from '../shared/model.ts'
 
 test('Session pooler Supabase dùng CA riêng và xác minh tên máy chủ', () => {
   const local = 'postgresql://localhost/postgres'
@@ -80,15 +80,16 @@ test('PD Store · API và phân quyền PostgreSQL', async (t) => {
   await admin('push-on', { ...subscription, endpoint: 'https://example.com/' }, 400)
   await admin('push-on', subscription)
   await admin('push-test', {})
-  let pushed = 0
-  const deliver = pushDelivery(db, renderOrigin, async (sub) => {
+  const pushed: { id: number; body?: string }[] = []
+  const deliver = pushDelivery(db, renderOrigin, async (sub, payload) => {
     assert.equal(sub.endpoint, subscription.endpoint)
-    pushed++
+    pushed.push(JSON.parse(String(payload)))
     return { statusCode: 201, body: '', headers: {} }
   })
   await deliver()
   await deliver()
-  assert.equal(pushed, 1)
+  assert.equal(pushed.length, 1)
+  assert.ok(pushed[0].body?.endsWith(' - [Thử] Tạo ' + modules.sales + ' - ' + code('sales', 0) + ' - iPhone 15 - 10.000.000 ₫'))
   await admin('push-off', {})
   assert.equal((await admin('push-key', {})).enabled, false)
   const first = await admin('state')
@@ -130,9 +131,22 @@ test('PD Store · API và phân quyền PostgreSQL', async (t) => {
   const image = 'data:image/jpeg;base64,YWJj'
   const sale = { kind: 'sales', owner: 2, data }
   await a('record', { ...sale, data: { ...data, photo: image } }, 400)
+  await admin('push-on', subscription)
   const row = await a('record', sale)
+  await deliver()
+  await admin('push-off', {})
+  assert.equal(pushed.length, 2)
+  const notice = (await admin('state')).notifications.find((n: any) => n.id === pushed[1].id)
+  assert.equal(notice.message, 'Tạo ' + modules.sales + ' - ' + code('sales', row.id) + ' - iPhone 15 - 10.000.000 ₫')
+  assert.equal(pushed[1].body, staff.name + ' - ' + notice.message)
   await a('record', sale, 400)
   assert.equal((await a('state')).records[0].data.photo, undefined)
+  await a('delete-notification', { id: notice.id }, 400)
+  await admin('delete-notification', {}, 400)
+  await admin('read', { id: notice.id })
+  assert.ok((await admin('state')).notifications.find((n: any) => n.id === notice.id).seen)
+  await admin('delete-notification', { id: notice.id })
+  assert.ok(!(await admin('state')).notifications.some((n: any) => n.id === notice.id))
   // Simulate an existing attachment from the previous release.
   await db.transaction((q) =>
     q("update private_details set data=data||$1::jsonb where kind='sales' and ref=$2", [
@@ -161,7 +175,7 @@ test('PD Store · API và phân quyền PostgreSQL', async (t) => {
   await a('push-on', subscription)
   await admin('confirm', { kind: 'sales', id: row.id, value: true })
   await deliver()
-  assert.equal(pushed, 2)
+  assert.equal(pushed.length, 3)
   await a('record', { ...update, version: 3 }, 400)
   await a('request', { kind: 'sales', id: row.id, data: { note: 'Điều chỉnh giá' } })
   const req = (await admin('state')).requests[0]

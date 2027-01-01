@@ -4,8 +4,7 @@ import {
   kinds,
   contactFor,
   personalTrade,
-  modules,
-  code,
+  recordMessage,
   type Kind,
   type Profile,
   type Values,
@@ -156,12 +155,7 @@ export async function saveRecord(q: Query, me: Profile, input: any) {
   await event(
     q,
     me.id,
-    (old ? 'Cập nhật ' : 'Tạo ') +
-      modules[kind] +
-      ' · ' +
-      code(kind, row.id) +
-      ' · ' +
-      data.name,
+    recordMessage(old ? 'Cập nhật' : 'Tạo', kind, row.id, data),
     kind + '/' + row.id,
     owner,
   )

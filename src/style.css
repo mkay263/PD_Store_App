@@ -763,6 +763,25 @@ dialog .grid2 {
   flex: 1;
   min-width: 130px;
 }
+.notice {
+  border-bottom: 1px solid var(--line);
+}
+.notice .activity {
+  border-bottom: 0;
+}
+.notice-actions {
+  justify-content: flex-end;
+  gap: 6px;
+  padding-block: 4px 8px;
+}
+.notice-actions button {
+  padding: 6px 9px;
+  font-size: 13px;
+}
+.notice-actions svg {
+  width: 16px;
+  height: 16px;
+}
 .activity small {
   margin-top: 5px;
 }

@@ -15,11 +15,12 @@ self.addEventListener('fetch', (event) => {
   )
 })
 self.addEventListener('push', (event) => {
+  const notice = event.data?.json()
   event.waitUntil(
     self.registration.showNotification('PD Store', {
-      body: 'Bạn có thông báo mới. Mở PD Store để xem chi tiết.',
+      body: notice?.body || 'Bạn có thông báo mới. Mở PD Store để xem chi tiết.',
       icon: '/icon-192.png',
-      tag: 'pd-inbox',
+      tag: notice?.id ? 'pd-' + notice.id : 'pd-inbox',
     }),
   )
 })

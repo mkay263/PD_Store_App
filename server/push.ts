@@ -1,3 +1,4 @@
+import { deviceKinds, recordMessage } from '../shared/model.ts'
 import * as webpush from 'web-push'
 import { readFileSync } from 'node:fs'
 import { z } from 'zod'
@@ -36,8 +37,8 @@ export async function configurePush(q: Query, token: string, action: string, inp
   if (action === 'push-test') {
     const rows = await q(
       `insert into notifications(recipient,owner,message,target)
- select distinct s.owner,s.owner,'Thử thông báo trên thiết bị','notifications' from sessions s join webpush_clients c using(token) where s.token=$1 returning id`,
-      [token],
+ select distinct s.owner,s.owner,$2,'notifications' from sessions s join webpush_clients c using(token) where s.token=$1 returning id`,
+      [token, '[Thử] ' + recordMessage('Tạo', 'sales', 0, { name: 'iPhone 15', price: 10000000 })],
     )
     check(rows.length, 'Hãy bật thông báo trên máy này trước.')
     return { ok: true }
@@ -78,15 +79,16 @@ export function pushDelivery(db: DB, origin: string, send = webpush.sendNotifica
             'delete from webpush_clients where token in (select token from sessions where expires<=now())',
           )
           return q(`with batch as (
- select j.endpoint,j.notice from webpush_jobs j join webpush_clients c using(endpoint)
+ select j.endpoint,j.notice,author.name,n.message,n.target from webpush_jobs j join webpush_clients c using(endpoint)
  join sessions s on s.token=c.token join notifications n on n.id=j.notice and n.recipient=s.owner
+ join profiles author on author.id=n.owner
  join profiles p on p.id=s.owner and p.state=1 and not p.deleted and not p.forced
  where j.due<=now() and s.expires>now() order by j.notice limit 8 for update of j skip locked
  )
  update webpush_jobs j set attempts=attempts+1,due=now()+interval '1 minute'
  from batch b,webpush_clients c,webpush_keys k
  where j.notice=b.notice and j.endpoint=b.endpoint and c.endpoint=j.endpoint
- returning j.endpoint,j.notice,c.keys,k.public_key,k.private_key`)
+ returning j.endpoint,j.notice,c.keys,k.public_key,k.private_key,b.name,b.message,b.target`)
         })
         if (!jobs.length) break
         await Promise.all(
@@ -94,7 +96,12 @@ export function pushDelivery(db: DB, origin: string, send = webpush.sendNotifica
             try {
               await send(
                 { endpoint: job.endpoint, keys: job.keys },
-                JSON.stringify({ id: job.notice }),
+                JSON.stringify({
+                  id: job.notice,
+                  body: job.target === 'notifications' || deviceKinds.some((kind) => job.target.startsWith(kind + '/'))
+                    ? job.name + ' - ' + job.message
+                    : undefined,
+                }),
                 {
                   TTL: 600,
                   timeout: 8000,

@@ -17,7 +17,7 @@ import {
   shift,
   snapshot,
 } from './work.ts'
-import { code, kinds, contactFor, personalTrade, deviceKinds, departments, states, type Profile } from '../shared/model.ts'
+import { recordMessage, kinds, contactFor, personalTrade, deviceKinds, departments, states, type Profile } from '../shared/model.ts'
 const bool = z.boolean()
 async function act(q: Query, me: Profile, path: string, b: any) {
   const admin = me.role === 'admin'
@@ -37,6 +37,14 @@ async function act(q: Query, me: Profile, path: string, b: any) {
     check(!admin, 'Chỉ nhân viên mới được chấm công vào làm.')
     check(!b.finish, 'Chỉ hỗ trợ chấm công vào làm.')
     return punch(q, me)
+  }
+  if (path === 'delete-notification') {
+    const [removed] = await q('delete from notifications where recipient=$1 and id=$2 returning id', [
+      uid,
+      id.parse(b.id),
+    ])
+    check(removed, 'Không tìm thấy thông báo.')
+    return
   }
   if (path === 'read') {
     await q('update notifications set seen=true where recipient=$1 and ($2::int is null or id=$2)', [
@@ -97,9 +105,9 @@ async function act(q: Query, me: Profile, path: string, b: any) {
     return event(
       q,
       uid,
-      label +
-        ' ' +
-        (kinds.includes(kind as any) ? code(kind as any, ref) : row.name || 'chấm công #' + ref),
+      kind === 'profiles' || kind === 'attendance'
+        ? label + ' ' + (row.name || 'chấm công #' + ref)
+        : recordMessage(label, kind, ref, row.data),
       (kind === 'profiles' ? 'staff' : kind) + '/' + ref,
       row.owner || ref,
     )

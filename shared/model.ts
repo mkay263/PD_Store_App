@@ -173,6 +173,11 @@ export function isDeviceComplete({ kind, data }: RecordData) {
     return typeof value === 'string' && value.trim().length > 0
   })
 }
+export function recordMessage(action: string, kind: Kind, id: number, data: Values) {
+  const parts = [action + ' ' + modules[kind], code(kind, id), data.name]
+  if (kind !== 'marketing_tasks' && typeof data.price === 'number') parts.push(money(total(data)))
+  return parts.join(' - ')
+}
 export function total(d: Values) {
   return Number(d.qty || 1) * Number(d.price || 0)
 }

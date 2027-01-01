@@ -83,34 +83,62 @@ export function Activities({
   people,
   go,
   read,
+  inbox = false,
 }: {
   items: Activity[]
   people: Profile[]
   go: Go
   read?: Send
+  inbox?: boolean
 }) {
   const [limit, set] = useState(12)
+  const [deleting, confirmDelete] = useState<number>()
   return (
     <>
-      {items.slice(0, limit).map((a) => (
-        <button
-          className={'activity ' + (a.seen === false ? 'unread' : '')}
-          key={a.id}
-          onClick={() => {
-            if (read) void read('read', { id: a.id }, '')
-            go(a.target)
-          }}
-        >
-          <i>{people.find((p) => p.id === a.owner)?.name.slice(-1) || '•'}</i>
-          <div>
-            <strong>{people.find((p) => p.id === a.owner)?.name || 'Nhân viên'}</strong> · {a.message}
-            <small>
-              {dateVN(local(new Date(a.at)))} · {local(new Date(a.at)).slice(11, 16)}
-            </small>
+      {items.slice(0, limit).map((a) => {
+        const actor = people.find((p) => p.id === a.owner)?.name || 'Nhân viên'
+        return (
+          <div key={a.id} className={inbox ? 'notice' : undefined}>
+            <button
+              className={'activity ' + (a.seen === false ? 'unread' : '')}
+              onClick={() => {
+                if (read && !a.seen) void read('read', { id: a.id }, '')
+                go(a.target)
+              }}
+            >
+              <i>{actor.slice(-1)}</i>
+              <div>
+                <strong>{actor}</strong> - {a.message}
+                <small>
+                  {dateVN(local(new Date(a.at)))} · {local(new Date(a.at)).slice(11, 16)}
+                </small>
+              </div>
+              <ChevronRight />
+            </button>
+            {inbox && read && (
+              <div className="row wrap notice-actions">
+                <button className="link" disabled={a.seen}
+                  onClick={() => read('read', { id: a.id }, '')}>
+                  <Check /> {a.seen ? 'Đã đọc' : 'Đánh dấu đã đọc'}
+                </button>
+                {deleting === a.id ? (
+                  <>
+                    <button onClick={() => confirmDelete(undefined)}>Hủy</button>
+                    <button className="danger" onClick={async () => {
+                      if (await read('delete-notification', { id: a.id }, 'Đã xóa thông báo'))
+                        confirmDelete(undefined)
+                    }}>Xác nhận xóa</button>
+                  </>
+                ) : (
+                  <button className="danger" onClick={() => confirmDelete(a.id)}>
+                    <Trash2 /> Xóa
+                  </button>
+                )}
+              </div>
+            )}
           </div>
-          <ChevronRight />
-        </button>
-      ))}
+        )
+      })}
       {!items.length && <p className="empty">Chưa có hoạt động</p>}
       {items.length > limit && (
         <button className="link" onClick={() => set(limit + 20)}>
@@ -361,12 +389,11 @@ export function Workspace(s: Snapshot & { reload: () => Promise<void> }) {
           {page === 'notifications' && (
             <div className="panel">
               <PushSettings />
-              {!!unread && (
-                <button className="link" onClick={() => send('read', {}, 'Đã đọc tất cả')}>
-                  Đánh dấu đã đọc tất cả
-                </button>
-              )}
-              <Activities people={people} items={notifications} go={go} read={send} />
+              <button className="link" disabled={!unread || busy}
+                onClick={() => send('read', {}, 'Đã đọc tất cả')}>
+                <Check /> Đánh dấu đã đọc tất cả
+              </button>
+              <Activities people={people} items={notifications} go={go} read={send} inbox />
             </div>
           )}
           {page === 'logs' && (
