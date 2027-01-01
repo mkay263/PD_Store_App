@@ -134,7 +134,6 @@ const trade: Fields = {
   estimate: { label: 'Giá dự kiến', type: 'money' },
   price: { label: 'Đơn giá thực tế', type: 'money', required: true },
   customer: { label: 'Thông tin khách hàng', private: true },
-  photo: { label: 'Ảnh máy', type: 'file', private: true },
 }
 const note = { label: 'Ghi chú', private: true }
 export const fields: Record<Kind, Fields> = {
@@ -159,7 +158,6 @@ export const fields: Record<Kind, Fields> = {
     customer: { label: 'Tên khách hàng', private: true, required: true },
     phone: { label: 'Điện thoại khách', type: 'tel', private: true, required: true },
     fault: { label: 'Mô tả lỗi', required: true },
-    before: { label: 'Ảnh tiếp nhận', type: 'file', private: true },
     tech: { label: 'Kỹ thuật viên', type: 'tech' },
     status: { label: 'Tiến độ', type: statuses, required: true, progress: true },
     diagnosis: { label: 'Kết quả kiểm tra', progress: true },
@@ -170,7 +168,6 @@ export const fields: Record<Kind, Fields> = {
     paid: { label: 'Đã thanh toán', type: 'money', private: true },
     due: { label: 'Dự kiến trả', type: 'date' },
     returned: { label: 'Ngày trả thực tế', type: 'date', progress: true },
-    after: { label: 'Ảnh sau sửa', type: 'file', private: true, progress: true },
     warranty: { label: 'Bảo hành', progress: true },
     note,
   },
@@ -193,7 +190,6 @@ export const fields: Record<Kind, Fields> = {
     interactions: { label: 'Tương tác', type: 'number' },
     leads: { label: 'Khách tiềm năng', type: 'number' },
     cost: { label: 'Chi phí quảng cáo', type: 'money' },
-    photo: { label: 'Ảnh minh chứng', type: 'file', private: true },
     status: { label: 'Trạng thái', type: ['Đang làm', 'Hoàn thành', 'Tạm dừng'], required: true },
     note,
   },

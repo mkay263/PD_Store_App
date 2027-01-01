@@ -122,11 +122,20 @@ test('PD Store · API và phân quyền PostgreSQL', async (t) => {
     price: 10000000,
     payment: 'Tiền mặt',
     customer: 'Bảo mật',
-    photo: 'data:image/jpeg;base64,YWJj',
   }
+  const image = 'data:image/jpeg;base64,YWJj'
   const sale = { kind: 'sales', owner: 2, data }
+  await a('record', { ...sale, data: { ...data, photo: image } }, 400)
   const row = await a('record', sale)
   await a('record', sale, 400)
+  assert.equal((await a('state')).records[0].data.photo, undefined)
+  // Simulate an existing attachment from the previous release.
+  await db.transaction((q) =>
+    q("update private_details set data=data||$1::jsonb where kind='sales' and ref=$2", [
+      { photo: image },
+      row.id,
+    ]),
+  )
   const photo = (await a('state')).records[0].data.photo
   assert.match(photo, /^\/api\/photo/)
   assert.equal(await a(photo.slice(5)), 'abc')
@@ -140,7 +149,9 @@ test('PD Store · API và phân quyền PostgreSQL', async (t) => {
   const update = { ...sale, id: row.id, version: 1 }
   await b('record', update, 400)
   await b('archive', { kind: 'sales', id: row.id, value: true }, 400)
-  await a('record', { ...update, data: { ...data, photo } })
+  await a('record', { ...update, data: { ...data, photo: image } }, 400)
+  await a('record', update)
+  assert.equal(await a(photo.slice(5)), 'abc')
   await a('push-on', subscription)
   await admin('confirm', { kind: 'sales', id: row.id, value: true })
   await deliver()
@@ -155,7 +166,7 @@ test('PD Store · API và phân quyền PostgreSQL', async (t) => {
     assert.deepEqual(await q('select data from private_details'), [])
     assert.deepEqual(await q("update sales set data='{}' returning id"), [])
   })
-  const repair = await a('record', {
+  const repairInput = {
     kind: 'repair_orders',
     data: {
       at: data.at,
@@ -168,13 +179,22 @@ test('PD Store · API và phân quyền PostgreSQL', async (t) => {
       tech: 2,
       status: statuses[0],
     },
-  })
+  }
+  await a('record', { ...repairInput, data: { ...repairInput.data, before: image } }, 400)
+  const repair = await a('record', repairInput)
   const progress = { kind: 'repair_orders', id: repair.id, version: 1, data: { status: statuses[2] } }
   await b('record', { ...progress, data: { ...progress.data, name: 'Máy khác' } }, 400)
+  await b('record', { ...progress, data: { ...progress.data, after: image } }, 400)
   await b('record', progress)
   const job = (await a('state')).records.find((r: any) => r.kind === 'repair_orders')
   assert.equal(job.data.customer, 'Khách')
   assert.equal(job.data.status, statuses[2])
+  assert.equal(job.data.after, undefined)
+  await b('record', { ...progress, version: 2, data: { status: statuses[7], returned: '2026-06-01' } })
+  const updates = await db.transaction((q) =>
+    q('select status from repair_updates where ref=$1 order by id', [repair.id]),
+  )
+  assert.deepEqual(updates.map((u) => u.status), [statuses[0], statuses[2], statuses[7]])
   await a('request', {
     kind: 'attendance',
     data: { day: '2025-01-02', start: '08:00', finish: '17:00', mark: marks[0], note: 'Quên chấm' },
@@ -207,12 +227,13 @@ test('PD Store · API và phân quyền PostgreSQL', async (t) => {
     },
   }
   await a('record', task, 400)
+  await admin('record', { ...task, data: { ...task.data, photo: image } }, 400)
   const campaign = await admin('record', task)
   assert.ok(
     (await a('state')).records.find((r: any) => r.kind === 'marketing_tasks' && r.id === campaign.id),
   )
   await a('record', { ...task, id: campaign.id, version: 1 }, 400)
-  await a('record', {
+  const purchase = {
     kind: 'purchases',
     data: {
       at: data.at,
@@ -223,7 +244,9 @@ test('PD Store · API và phân quyền PostgreSQL', async (t) => {
       qty: 1,
       price: 5000000,
     },
-  })
+  }
+  await a('record', { ...purchase, data: { ...purchase.data, photo: image } }, 400)
+  await a('record', purchase)
   await admin('archive', { kind: 'sales', id: row.id, value: true })
   assert.equal((await a('state')).records.filter((r: any) => r.kind === 'sales').length, 0)
   await admin('archive', { kind: 'sales', id: row.id, value: false })

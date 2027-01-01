@@ -1,6 +1,6 @@
 # Đưa PD Store lên mạng cho nhân viên dùng trên điện thoại
 
-**Kết quả** là một địa chỉ HTTPS dùng chung cho cửa hàng. Render chạy web, API và thông báo. Supabase lưu dữ liệu trong PostgreSQL, bao gồm cả ảnh. Mỗi người đăng nhập bằng tài khoản PD Store của mình. Máy tính ở cửa hàng có thể tắt sau khi triển khai.
+**Kết quả** là một địa chỉ HTTPS dùng chung cho cửa hàng. Render chạy web, API và thông báo. Supabase lưu dữ liệu trong PostgreSQL. Mỗi người đăng nhập bằng tài khoản PD Store của mình. Máy tính ở cửa hàng có thể tắt sau khi triển khai.
 
 ## 1. Tạo cơ sở dữ liệu
 
@@ -43,7 +43,7 @@ Sau lần đăng nhập thành công, vào **Environment** của dịch vụ, x�
 1. Dùng Safari mở đúng tên miền HTTPS chính thức. Chọn **Chia sẻ → Thêm vào Màn hình chính**. Nếu có tùy chọn **Mở dưới dạng ứng dụng web**, hãy bật rồi chọn **Thêm**.
 2. Mở **PD Store** từ biểu tượng màu xanh trên màn hình chính. Đăng nhập trong cửa sổ này. Trên máy cá nhân, chọn **Ghi nhớ đăng nhập** để giữ phiên tối đa 30 ngày. Bỏ chọn nếu dùng chung máy. Phiên mặc định kéo dài 12 giờ. Khi bàn giao điện thoại, đăng xuất để ngắt phiên và đăng ký nhận thông báo của tài khoản trên máy.
 3. Với iOS 16.4 trở lên, trong ứng dụng vừa cài, nhấn biểu tượng chuông → **Bật thông báo trên máy này** → **Cho phép**. Nhấn **Gửi thử**, chuyển sang màn hình chính, kiểm tra thông báo và chạm vào để về hộp thư. Mỗi người chủ động cho phép trên từng thiết bị. Khi đã cấp quyền, Admin nhận sự kiện từ nhân viên, nhân viên nhận phản hồi và cập nhật được giao. Nội dung trên màn hình khóa chỉ báo có tin mới.
-4. Trong phiếu, chọn **Chụp ảnh** để mở camera sau hoặc **Chọn ảnh** để chọn từ thư viện. Xem tên ảnh rồi lưu. Mở lại phiếu, kiểm tra ảnh trên tài khoản có quyền xem. Máy chủ lưu ảnh trong PostgreSQL với dữ liệu riêng.
+4. Tạo phiếu bằng dữ liệu chữ và số. Mở lại phiếu để kiểm tra thông tin đã lưu. Với phiếu từng có ảnh, tài khoản có quyền vẫn xem được ảnh cũ trong phần chi tiết.
 5. Nếu gặp cảnh báo mất mạng, giữ nguyên biểu mẫu, kết nối lại rồi kiểm tra danh sách trước khi gửi lại. Nếu mất mạng sau khi bấm lưu, giao dịch có thể đã đến máy chủ. Ứng dụng chỉ báo thành công khi đã nhận phản hồi API. Service Worker hiển thị trang nhắc kết nối lại khi mở ứng dụng lúc ngoại tuyến.
 
 Máy chủ tự tạo cặp khóa VAPID ở lần khởi động đầu. Khóa nằm trong schema riêng của Supabase. Giữ nguyên cơ sở dữ liệu khi cập nhật phiên bản. Render cung cấp `RENDER_EXTERNAL_URL` cho tên miền mặc định. Nếu đổi tên miền, đặt `APP_ORIGIN` bằng địa chỉ HTTPS mới rồi cài lại ứng dụng và bật thông báo trên tên miền đó.
@@ -71,5 +71,5 @@ Máy chủ tự tạo cặp khóa VAPID ở lần khởi động đầu. Khóa n
 ## 6. Sử dụng hằng ngày
 
 - [Bản cấu hình](render.yaml) chọn gói Free để thử. Render có thể cho dịch vụ ngủ sau 15 phút không có lưu lượng vào. Lần tiếp theo trang cần thời gian khởi động. Supabase có thể tạm dừng dự án Free có ít hoạt động trong 7 ngày. Khi dùng để chấm công hằng ngày, chọn dịch vụ luôn hoạt động và kiểm tra lịch sao lưu của gói Supabase. [Render Free](https://render.com/docs/free) · [Supabase khi vận hành](https://supabase.com/docs/guides/platform/going-into-prod)
-- Đặt lịch [sao lưu và thử phục hồi](README.md#sao-lưu-và-khôi-phục). Theo dõi dung lượng PostgreSQL vì ảnh được lưu cùng cơ sở dữ liệu.
+- Đặt lịch [sao lưu và thử phục hồi](README.md#sao-lưu-và-khôi-phục). Theo dõi dung lượng PostgreSQL trên Supabase.
 - Cấu hình tắt tự triển khai sau mỗi lần đẩy mã. Khi có bản cập nhật, kiểm tra thay đổi và sao lưu trước khi chọn **Manual Deploy → Deploy latest commit**. Giữ nguyên DATABASE_URL để tiếp tục dùng dữ liệu hiện có.

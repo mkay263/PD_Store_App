@@ -10,7 +10,7 @@ import {
   marks,
   statuses,
 } from '../shared/model.ts'
-import { check, image, phone, type Query } from './db.ts'
+import { check, phone, type Query } from './db.ts'
 
 export const id = z.number().int().positive()
 export const day = z.iso.date()
@@ -128,19 +128,8 @@ export async function saveRecord(q: Query, me: Profile, input: any) {
       check(!f.required, 'Vui lòng nhập ' + f.label)
       continue
     }
-    if (f.type === 'file') {
-      if (old && value === photoPath(kind, old.id, key)) {
-        const [saved] = await q(
-          'select data->>$1 as src from private_details where kind=$2 and ref=$3',
-          [key, kind, old.id],
-        )
-        check(saved?.src && !progress)
-        hidden[key] = saved.src
-      } else {
-        image(value)
-        hidden[key] = value
-      }
-    } else (f.private ? hidden : data)[key] = validateField(f.type, value)
+    const target = f.private ? hidden : data
+    target[key] = validateField(f.type, value)
   }
   if (data.qty)
     check(
@@ -176,15 +165,14 @@ export async function saveRecord(q: Query, me: Profile, input: any) {
     : await q(`insert into ${kind}(owner,data) values($1,$2) returning id`, [owner, data])
   await q('reset role')
   check(row)
-  if (progress) {
-    if (hidden.after)
-      await q("update private_details set data=data||$1::jsonb where kind='repair_orders' and ref=$2", [
-        hidden,
-        row.id,
-      ])
-  } else
+  if (!progress)
     await q(
-      'insert into private_details(kind,ref,owner,data) values($1,$2,$3,$4) on conflict(kind,ref) do update set data=excluded.data',
+      `insert into private_details(kind,ref,owner,data) values($1,$2,$3,$4)
+       on conflict(kind,ref) do update set data=excluded.data || jsonb_strip_nulls(jsonb_build_object(
+         'photo', private_details.data->'photo',
+         'before', private_details.data->'before',
+         'after', private_details.data->'after'
+       ))`,
       [kind, row.id, owner, hidden],
     )
   if (kind === 'repair_orders')

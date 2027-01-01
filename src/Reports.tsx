@@ -38,8 +38,7 @@ import {
   type Values,
 } from '../shared/model'
 import { Activities, type Go, type Send } from './Workspace'
-import { PhotoPicker } from './mobile'
-import { Toast, upload, Table } from './ui'
+import { Toast, Table } from './ui'
 type Props = { s: Snapshot; go: Go }
 type Action = { send: Send; archive: (kind: string, id: number) => void }
 type FormProps = Props & Action & { kind: Kind; current?: RecordData; edit: boolean }
@@ -89,13 +88,7 @@ export function WorkForm({ s, kind, current: r, send, archive, edit, go }: FormP
       const values: Values = {}
       for (const [key, f] of Object.entries(schema)) {
         if (progress && !f.progress) continue
-        if (f.type === 'file') {
-          const src =
-            (await upload(
-              (form.get('camera-' + key) as File)?.size ? form.get('camera-' + key) : form.get(key),
-            )) || data[key]
-          if (src) values[key] = src
-        } else if (data[key] !== undefined && data[key] !== '') values[key] = data[key]
+        if (data[key] !== undefined && data[key] !== '') values[key] = data[key]
       }
       await send('record', {
         kind,
@@ -130,9 +123,7 @@ export function WorkForm({ s, kind, current: r, send, archive, edit, go }: FormP
               <div key={k}>
                 <dt>{f.label}</dt>
                 <dd>
-                  {f.type === 'file' ? (
-                    <img className="photo" src={String(data[k])} />
-                  ) : f.type === 'url' ? (
+                  {f.type === 'url' ? (
                     <a href={String(data[k])} target="_blank" rel="noreferrer">
                       {data[k]}
                     </a>
@@ -142,6 +133,20 @@ export function WorkForm({ s, kind, current: r, send, archive, edit, go }: FormP
                 </dd>
               </div>
             ))}
+          {Object.entries({
+            photo: kind === 'marketing_tasks' ? 'Ảnh minh chứng' : 'Ảnh máy',
+            before: 'Ảnh tiếp nhận',
+            after: 'Ảnh sau sửa',
+          }).map(([key, label]) =>
+            data[key] ? (
+              <div key={key}>
+                <dt>{label}</dt>
+                <dd>
+                  <img className="photo" src={String(data[key])} alt={label} />
+                </dd>
+              </div>
+            ) : null,
+          )}
         </dl>
         {summary}
         <div className="row wrap actions">
@@ -216,19 +221,7 @@ export function WorkForm({ s, kind, current: r, send, archive, edit, go }: FormP
               {f.label}
               {f.required ? ' *' : ''}
               {f.type === 'money' ? ' (₫)' : ''}
-              {f.type === 'file' ? (
-                <>
-                  {data[key] && (
-                    <>
-                      <img className="photo" src={String(data[key])} />
-                      <button type="button" onClick={() => set({ ...data, [key]: '' })}>
-                        Bỏ ảnh
-                      </button>
-                    </>
-                  )}
-                  <PhotoPicker name={key} />
-                </>
-              ) : Array.isArray(f.type) ? (
+              {Array.isArray(f.type) ? (
                 <select {...props}>
                   <option value="">Chọn…</option>
                   {f.type.map((v) => (
@@ -426,7 +419,7 @@ export function Report({
   const f = useFilter(s, page === 'reports' ? today().slice(0, 7) + '-01' : '')
   const k = key as Kind
   const list = f.records.filter((r) => r.kind === k)
-  const cols = Object.keys(fields[k] || {}).filter((c) => fields[k][c].type !== 'file')
+  const cols = Object.keys(fields[k] || {})
   const employees = s.people.filter(
     (p) =>
       !p.deleted &&

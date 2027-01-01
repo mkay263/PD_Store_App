@@ -6,7 +6,7 @@
 
 ## Dùng trên iPhone
 
-[Mở hướng dẫn cài từ Safari, cấp quyền thông báo và thử chụp ảnh](ONLINE.md#3-cài-pd-store-trên-iphone). Web Push yêu cầu HTTPS và ứng dụng đã được thêm vào Màn hình chính trên iOS 16.4 trở lên. [Tài liệu WebKit](https://webkit.org/blog/13878/web-push-for-web-apps-on-ios-and-ipados/)
+[Mở hướng dẫn cài từ Safari và cấp quyền thông báo](ONLINE.md#3-cài-pd-store-trên-iphone). Web Push yêu cầu HTTPS và ứng dụng đã được thêm vào Màn hình chính trên iOS 16.4 trở lên. [Tài liệu WebKit](https://webkit.org/blog/13878/web-push-for-web-apps-on-ios-and-ipados/)
 
 Để chạy kiểm thử giả lập iPhone, chạy `npx playwright install webkit`, đặt `PD_WEBKIT=1` và chạy `npm run test:ui`. Kiểm thử API dùng bộ gửi giả lập để kiểm tra phân phối cho Admin, nhân viên và thu hồi theo phiên. Để kiểm tra chuỗi gửi thật, dùng **Gửi thử** trên iPhone đã cài ứng dụng.
 
@@ -59,7 +59,7 @@ Với Supabase và Render, dùng [hướng dẫn thiết lập tự động](ONL
 4. Đặt `APP_ORIGIN` và chạy `npm start` từ thư mục dự án. Dùng một tiến trình Node để phục vụ nhóm 10 người. Giữ các gói phụ thuộc và thư mục `dist`, `server`, `shared`. Chỉ công khai cổng HTTPS của proxy. Proxy chuyển tiếp Host, địa chỉ máy khách, cho phép tải 5 MB mỗi yêu cầu và tắt đệm cho `/api/events`. Chọn thời gian chờ luồng trên 20 giây. Ví dụ một lớp proxy duy nhất đặt `TRUST_PROXY_HOPS=1`. Cookie vận hành yêu cầu HTTPS.
 5. Mở địa chỉ HTTPS trên hai thiết bị. Đăng ký một nhân viên, duyệt, nhập một giao dịch, kiểm tra thông báo, xác nhận, yêu cầu mở khóa, kiểm tra báo cáo và đăng xuất. Dùng môi trường thử có cơ sở dữ liệu riêng trước khi nhập thông tin khách thật.
 
-Ứng dụng dùng Node/Express cho đăng nhập và API, PostgreSQL cho dữ liệu và ảnh, SSE cho thông báo. Vai trò PostgreSQL của máy chủ có quyền quản trị lược đồ. API chuyển sang `pd_member` trong giao dịch đọc của nhân viên và khi ghi công việc. RLS, giới hạn cột cùng trigger kiểm tra chủ sở hữu, trạng thái khóa và trường cập nhật tiến độ. API xử lý riêng các thao tác cần đặc quyền như tạo tài khoản, chấm công theo giờ máy chủ và ghi nhật ký. Nhân viên khác chỉ nhận các trường công việc chung. Tên khách, số điện thoại, ghi chú riêng, ảnh và tài chính sửa chữa nằm trong bảng riêng. Ảnh được giảm kích thước trong trình duyệt và kiểm tra quyền mỗi lần tải.
+Ứng dụng dùng Node/Express cho đăng nhập và API, PostgreSQL cho dữ liệu, SSE cho thông báo. Vai trò PostgreSQL của máy chủ có quyền quản trị lược đồ. API chuyển sang `pd_member` trong giao dịch đọc của nhân viên và khi ghi công việc. RLS, giới hạn cột cùng trigger kiểm tra chủ sở hữu, trạng thái khóa và trường cập nhật tiến độ. API xử lý riêng các thao tác cần đặc quyền như tạo tài khoản, chấm công theo giờ máy chủ và ghi nhật ký. Nhân viên khác chỉ nhận các trường công việc chung. Tên khách, số điện thoại, ghi chú riêng, ảnh cũ và tài chính sửa chữa nằm trong bảng riêng. Phiếu mới chỉ lưu thông tin dạng chữ và số. Ảnh đã lưu trên phiếu cũ vẫn xem được theo phân quyền khi mở chi tiết phiếu.
 
 ### Đóng gói bằng Docker
 
